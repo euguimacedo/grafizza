@@ -187,3 +187,7 @@ small { color: var(--suave); }
 .sem-molde { background: #fff; border-radius: 12px; padding: 28px; max-width: 460px; margin: 40px auto; text-align: center; } .sem-molde b { font-size: 17px; color: var(--tinta); } .sem-molde p { color: var(--suave); }
 #folha-vazia[hidden], #img-folha[hidden] { display: none; }
 .corte-info:empty::before { content: none; }
+.jeito-facil { background: var(--turq-claro); border: 1px solid var(--turq-borda); border-radius: 12px; padding: 14px 16px; margin-bottom: 16px; }
+.jeito-facil p { margin: 4px 0 10px; color: var(--texto); font-size: 14px; }
+.mini-soltar { padding: 14px; background: #fff; }
+.lista-ok { list-style: none; padding: 0; margin: 10px 0; } .lista-ok li { padding: 2px 0; color: var(--ok); font-weight: 600; } .lista-ok li.avisos { color: var(--atencao); }

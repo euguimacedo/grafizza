@@ -429,9 +429,12 @@ def gab_salvar():
         dados["posicoes"] = gab.ler_posicoes_texto(dados.pop("posicoes_texto"))
     base = None
     f = request.files.get("base_pdf")
+    token = Path(str(dados.pop("base_token", "") or "")).name
     if f and f.filename:
         base = Path(tempfile.mkdtemp()) / "base.pdf"
         f.save(base)
+    elif token and (config.sub("cache") / f"base_{token}.pdf").exists():
+        base = config.sub("cache") / f"base_{token}.pdf"     # PDF-base gerado a partir do PDF do Corel
     existente = gab.carregar(dados["id"]) if dados.get("id") else None
     if existente and existente.get("base_pdf") and not base:
         dados["base_pdf"] = existente["base_pdf"]
@@ -440,6 +443,20 @@ def gab_salvar():
         dados["validado_em"] = _dt.datetime.now().isoformat(timespec="seconds")
     g = gab.salvar(dados, base_pdf_origem=base)
     return jsonify({**g, "capacidade": gab.capacidade(g), "validacao": gab.validar(g)})
+
+
+@app.post("/api/gabaritos/ler-referencia")
+def gab_ler_referencia():
+    """Lê o PDF do Corel (marcas + contornos): posições, tamanho, formato, legenda e gera o PDF-base."""
+    from . import referencia
+    f = request.files["arquivo"]
+    token = uuid.uuid4().hex[:12]
+    ref = config.sub("cache") / f"ref_{token}.pdf"
+    f.save(ref)
+    info = referencia.ler(ref)
+    res = referencia.gerar_base(ref, config.sub("cache") / f"base_{token}.pdf")
+    info.update(token=token, contornos_removidos=res["removidos"])
+    return jsonify(info)
 
 
 @app.post("/api/pdf-info")

@@ -400,3 +400,45 @@ def test_enquadramento_automatico_nada_importante_fora_do_corte(dados, formato, 
             x, y = 500 + r * math.cos(math.radians(ang)), 500 + r * math.sin(math.radians(ang))
         p = px[int(x), int(y)]
         assert max(abs(p[c] - fundo[c]) for c in range(3)) <= 12, (ang, p)
+
+
+def _pdf_corel(destino, formato="redondo", tam=30, cols=9, linhas=12, passo=34, x0=24, y0=26):
+    """Imita o PDF exportado do Corel: marcas pretas nos cantos + contornos de corte (traço fino, sem preenchimento)."""
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(str(destino), pagesize=(320 * MM, 450 * MM))
+    for x, y in ((6, 6), (314, 6), (6, 444), (314, 444)):
+        c.rect((x - 2.5) * MM, (450 - y - 2.5) * MM, 5 * MM, 5 * MM, stroke=0, fill=1)
+    c.setLineWidth(0.25)
+    c.setStrokeColorRGB(1, 0, 1)
+    centros = []
+    for r in range(linhas):
+        for k in range(cols):
+            x, y = x0 + k * passo, y0 + r * passo
+            centros.append((x, y))
+            if formato == "redondo":
+                c.circle(x * MM, (450 - y) * MM, tam / 2 * MM, stroke=1, fill=0)
+            else:
+                c.rect((x - tam / 2) * MM, (450 - y - tam / 2) * MM, tam * MM, tam * MM, stroke=1, fill=0)
+    c.showPage()
+    c.save()
+    return centros
+
+
+@pytest.mark.parametrize("formato", ["redondo", "quadrado"])
+def test_molde_a_partir_do_pdf_do_corel(dados, formato):
+    from grafizza import gabaritos, referencia
+    ref = dados / f"corel_{formato}.pdf"
+    centros = _pdf_corel(ref, formato)
+    r = referencia.ler(ref)
+    assert (r["formato"], r["tamanho_mm"], len(r["posicoes"])) == (formato, 30.0, 108)
+    assert r["pagina"] == {"largura_mm": 320.0, "altura_mm": 450.0}
+    assert [(p["x"], p["y"]) for p in r["posicoes"]] == [(float(x), float(y)) for x, y in centros]  # ordem: linha a linha
+    base = dados / "base.pdf"
+    assert referencia.gerar_base(ref, base) == {"removidos": 108, "esperados": 108}
+    with pytest.raises(ValueError):                               # o PDF-base não tem mais contornos
+        referencia.ler(base)
+    g = gabaritos.salvar({"nome": "teste", "pagina": r["pagina"], "origem": "superior_esquerdo", "formato": formato,
+                          "corte_mm": {"largura": r["tamanho_mm"]}, "posicoes": r["posicoes"], "legenda": r["legenda"],
+                          "plt": "X.PLT"}, base_pdf_origem=base)
+    v = gabaritos.validar(g)
+    assert v["erros"] == [], v
