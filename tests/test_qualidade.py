@@ -42,5 +42,5 @@ def test_pdf_nao_rasteriza_folha_e_e_compacto(dados):
     assert len(r.pages) == 10
     for p in r.pages:
         txt = p.extract_text()
-        assert "PEDIDO 900001" in txt                # legenda é texto vetorial
+        assert "ID Ped.: 900001" in txt              # legenda é texto vetorial
     assert pdf.stat().st_size < 2_000_000

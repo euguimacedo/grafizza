@@ -283,7 +283,7 @@ def gerar_em_segundo_plano(lote_id, item_ids=None) -> str:
 CAB_LISTA = [("gabarito", "Gabarito"), ("plt", "PLT a selecionar no U Disk"), ("pdf", "PDF"),
              ("paginas", "Páginas do PDF"), ("folhas_neste_plt", "Folhas neste PLT"), ("pedido", "Pedido"),
              ("sku", "SKU"), ("item", "Item"), ("qtd_pedida", "Qtd. pedida"), ("qtd_impressa", "Qtd. impressa"),
-             ("extras", "Extras"), ("folhas_total", "Folhas (total do PDF)"),
+             ("extras", "Brinde (a mais)"), ("folhas_total", "Folhas (total do PDF)"),
              ("status_gabarito", "Status do gabarito")]
 
 
@@ -343,7 +343,7 @@ def _lista_pdf(caminho, linhas, lote, ignorados):
         tot = sum(x["folhas_neste_plt"] for x in ls)
         el += [Spacer(1, 10), Paragraph(f"<b>GABARITO:</b> {gnome} &nbsp; | &nbsp; <b>PLT:</b> {plt} "
                                         f"&nbsp; | &nbsp; {tot} folha(s)", est["Heading3"])]
-        dados = [["PDF", "Págs.", "Folhas", "Pedido", "SKU", "Pedida", "Impressa", "Extras"]]
+        dados = [["PDF", "Págs.", "Folhas", "Pedido", "SKU", "Pedida", "Impressa", "Brinde"]]
         for l in ls:
             pdf_txt = l["pdf"] + (" *" if l["varios_plts"] else "")
             dados.append([pdf_txt, l["paginas"], l["folhas_neste_plt"], l["pedido"], l["sku"],

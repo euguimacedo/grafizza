@@ -140,8 +140,8 @@ def test_mil_unidades_gabarito_70_com_autorizacao_50_extras(dados):
     pdf = next(Path(r["pasta"]).glob("PED-*.pdf"))
     rd = PdfReader(str(pdf))
     assert len(rd.pages) == 15
-    assert "PEDIDO 500001 | 4×4 cm | QUADRADO | 1.000 un. pedidas | FOLHA 01/15" in rd.pages[0].extract_text()
-    assert "FOLHA 15/15" in rd.pages[14].extract_text()
+    assert "ID Ped.: 500001_4x4cm_Quad._1.000un." in rd.pages[0].extract_text()
+    assert "ID Ped.: 500001_4x4cm_Quad._1.000un." in rd.pages[14].extract_text()
     (ln,) = r["linhas"]
     assert (ln["qtd_pedida"], ln["qtd_impressa"], ln["extras"], ln["folhas_total"], ln["plt"]) == \
         (1000, 1050, 50, 15, "DEMO_4X4_Q70.PLT")
@@ -328,13 +328,18 @@ def test_validacao_detecta_pdf_base_com_tamanho_errado_e_sobreposicao(dados, tmp
     assert any("se sobrepõem" in e for e in erros)
 
 
-def test_texto_da_legenda_formatos():
+def test_texto_da_legenda_formatos(dados):
+    """Modelo padrão pedido pelo operador e modelo personalizado (com número da folha)."""
+    from grafizza import store
     from grafizza.pdfgen import texto_legenda
     g = {"corte_mm": {"largura": 30, "altura": 30}, "formato": "redondo", "status": "validado"}
-    assert texto_legenda({"pedido": "2612150BXN198N", "unidades": 100}, g, 1, 2) == \
-        "PEDIDO 2612150BXN198N | 3×3 cm | REDONDO | 100 un. pedidas | FOLHA 01/02"
-    g = {"corte_mm": {"largura": 35, "altura": 35}, "formato": "quadrado", "status": "validado"}
-    assert "3,5×3,5 cm" in texto_legenda({"pedido": "1", "unidades": 1000}, g, 1, 15)
+    assert texto_legenda({"pedido": "2612150BXN198N", "unidades": 100}, g, 1, 2) == ">ID Ped.: 2612150BXN198N_3x3cm_Red._100un.<"
+    g5 = {"corte_mm": {"largura": 50, "altura": 50}, "formato": "quadrado", "status": "validado"}
+    assert texto_legenda({"pedido": "2612150BXN198N", "unidades": 500}, g5, 1, 1) == ">ID Ped.: 2612150BXN198N_5x5cm_Quad._500un.<"
+    g35 = {"corte_mm": {"largura": 35, "altura": 35}, "formato": "quadrado", "status": "validado"}
+    assert "_3,5x3,5cm_" in texto_legenda({"pedido": "1", "unidades": 1000}, g35, 1, 15)
+    store.atualizar_config(modelo_legenda="{pedido} | {tamanho} | {formato} | FOLHA {folha}/{total_folhas} | {xyz}")
+    assert texto_legenda({"pedido": "9", "unidades": 1}, g, 3, 12) == "9 | 3x3cm | Redondo | FOLHA 03/12 | {xyz}"
 
 
 def test_aviso_de_arte_pequena_mesmo_sem_molde(dados):

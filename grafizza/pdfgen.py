@@ -5,6 +5,7 @@
 - Nenhuma folha é rasterizada. Cada imagem é embutida uma única vez por PDF e reutilizada nas posições.
 - O PDF-base do gabarito (marcas de registro do CameraCut) é mesclado como vetor, sem alteração.
 """
+import re
 from pathlib import Path
 
 from pypdf import PdfReader, PdfWriter, Transformation
@@ -29,14 +30,36 @@ def fmt_mm(v) -> str:
     return f"{v:g}".replace(".", ",")
 
 
-def texto_legenda(item, g, folha, total) -> str:
+MODELO_LEGENDA_PADRAO = ">ID Ped.: {pedido}_{tamanho}_{formato_abrev}_{quantidade}un.<"
+CAMPOS_LEGENDA = {
+    "pedido": "número do pedido", "sku": "SKU", "tamanho": "tamanho (ex.: 3x3cm)", "formato": "Redondo / Quadrado",
+    "formato_abrev": "Red. / Quad.", "quantidade": "quantidade pedida", "folha": "número da folha (01)",
+    "total_folhas": "total de folhas (10)",
+}
+
+
+def modelo_legenda() -> str:
+    from . import store
+    return (store.carregar_config().get("modelo_legenda") or MODELO_LEGENDA_PADRAO).strip()
+
+
+def texto_legenda(item, g, folha, total, modelo=None) -> str:
+    """Texto da mini legenda a partir do modelo (editável em Catálogo). Ex. do modelo padrão:
+    >ID Ped.: 2612150BXN198N_3x3cm_Red._100un.<"""
     w, h = g["corte_mm"]["largura"], g["corte_mm"]["altura"]
     larg = max(2, len(str(total)))
-    # Ex.: PEDIDO 2612150BXN198N | 4×4 cm | QUADRADO | 1.000 un. pedidas | FOLHA 01/15
-    txt = (f"PEDIDO {item['pedido']} | {fmt_mm(w / 10)}×{fmt_mm(h / 10)} cm | {g['formato'].upper()} | "
-           f"{fmt_int(item.get('unidades') or 0)} un. pedidas | FOLHA {folha:0{larg}d}/{total:0{larg}d}")
+    formato = g.get("formato") or ""
+    valores = {
+        "pedido": item.get("pedido", ""), "sku": item.get("sku", ""),
+        "tamanho": f"{fmt_mm(w / 10)}x{fmt_mm(h / 10)}cm",
+        "formato": formato.capitalize(), "formato_abrev": {"redondo": "Red.", "quadrado": "Quad."}.get(formato, formato),
+        "quantidade": fmt_int(item.get("unidades") or 0),
+        "folha": f"{folha:0{larg}d}", "total_folhas": f"{total:0{larg}d}",
+    }
+    modelo = modelo or modelo_legenda()
+    txt = re.sub(r"\{(\w+)\}", lambda m: str(valores.get(m.group(1), m.group(0))), modelo)
     if g.get("status") == "demonstracao":
-        txt = "DEMO | " + txt
+        txt = "DEMO " + txt
     return txt
 
 

@@ -386,11 +386,23 @@ def escolher_pasta():
 @app.post("/api/config")
 def config_set():
     d = request.get_json()
-    permitido = {k: d[k] for k in ("pasta_saida", "completar_folha_padrao") if k in d}
+    permitido = {k: d[k] for k in ("pasta_saida", "completar_folha_padrao", "modelo_legenda") if k in d}
     return jsonify(store.atualizar_config(**permitido))
 
 
 # --------------------------------------------------------------------------- catálogo
+@app.post("/api/legenda/previa")
+def legenda_previa():
+    """Mostra como fica a mini legenda com o modelo digitado (exemplos 3x3 redondo e 5x5 quadrado)."""
+    modelo = (request.get_json() or {}).get("modelo") or pdfgen.modelo_legenda()
+    ex = [({"pedido": "2612150BXN198N", "sku": "Indiv-Adesiv-Redond-3x3-100", "unidades": 100},
+           {"corte_mm": {"largura": 30, "altura": 30}, "formato": "redondo"}, 1, 1),
+          ({"pedido": "2612150BXN198N", "sku": "Indiv-Adesiv-Quad-5x5-500", "unidades": 500},
+           {"corte_mm": {"largura": 50, "altura": 50}, "formato": "quadrado"}, 2, 11)]
+    return jsonify({"modelo": modelo, "padrao": pdfgen.MODELO_LEGENDA_PADRAO, "campos": pdfgen.CAMPOS_LEGENDA,
+                    "exemplos": [pdfgen.texto_legenda(i, g, f, t, modelo) for i, g, f, t in ex]})
+
+
 @app.get("/api/catalogo")
 def catalogo_get():
     cat = skus.catalogo()

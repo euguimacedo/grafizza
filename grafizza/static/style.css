@@ -192,3 +192,5 @@ small { color: var(--suave); }
 .mini-soltar { padding: 14px; background: #fff; }
 .lista-ok { list-style: none; padding: 0; margin: 10px 0; } .lista-ok li { padding: 2px 0; color: var(--ok); font-weight: 600; } .lista-ok li.avisos { color: var(--atencao); }
 .conferir-plt { margin-top: 16px; background: #fff; }
+.leg-exemplos { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 4px; }
+.leg-amostra { display: inline-block; border: 1.5px dashed #c026d3; border-radius: 4px; padding: 6px 12px; font: 700 13px Helvetica, Arial, sans-serif; color: #000; background: #fff; align-self: flex-start; }

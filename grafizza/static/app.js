@@ -322,7 +322,7 @@ $("#btn-aplicar-mesma").addEventListener("click", async () => {
 /* ------------------------------------------------------------------ 3. conferir */
 function frasePlano(i) {
   const p = i.plano; if (!p || p.status !== "ok") return "";
-  const extras = p.extras ? ` <small>(${fmt(p.extras)} a mais para completar a folha)</small>` : "";
+  const extras = p.extras ? ` <small>(+${fmt(p.extras)} de brinde)</small>` : "";
   const plts = [...new Set(p.folhas.map((f) => f.plt))];
   return `<p class="plano-frase">🖨 <b>${plural(p.n_folhas, "folha", "folhas")}</b> · ${fmt(p.impressas)} adesivos${extras}<br>
     <span class="corte-info">Arquivo de corte: ${plts.map(esc).join(" e ")}</span></p>`;
@@ -369,7 +369,7 @@ function renderConferir() {
             <label>Formato <select data-f="formato_conf"><option value="">escolher…</option><option value="redondo" ${i.formato === "redondo" ? "selected" : ""}>Redondo</option><option value="quadrado" ${i.formato === "quadrado" ? "selected" : ""}>Quadrado</option></select></label>` : ""}
             <label>Total a produzir <input type="number" min="1" data-f="unidades" value="${i.unidades ?? ""}"></label>
             ${i.gabaritos_opcoes && i.gabaritos_opcoes.length > 1 ? `<label>Molde <select data-f="gabarito_id">${i.gabaritos_opcoes.map((g) => `<option value="${g.id}" ${i.gabarito && i.gabarito.id === g.id ? "selected" : ""}>${esc(g.nome)}</option>`).join("")}</select></label>` : ""}
-            <label>Última folha <select data-f="completar_folha"><option value="">igual ao lote</option><option value="1" ${i.completar_folha === true ? "selected" : ""}>completar (extras)</option><option value="0" ${i.completar_folha === false ? "selected" : ""}>não completar</option></select></label>
+            <label>Última folha <select data-f="completar_folha"><option value="">igual ao lote</option><option value="1" ${i.completar_folha === true ? "selected" : ""}>folha cheia (brinde)</option><option value="0" ${i.completar_folha === false ? "selected" : ""}>não completar</option></select></label>
           </div>
           ${desconhecida ? `<div class="linha"><button class="primario" data-confirmar-var>Confirmar produto</button><label><input type="checkbox" data-salvar-regra checked> lembrar para os próximos pedidos</label></div>` : ""}
           ${i.unidades_manual ? `<button class="link" data-auto>voltar ao total calculado (${fmt(i.kits)} × ${fmt(i.unidades_kit)})</button>` : ""}
@@ -465,7 +465,7 @@ function mostrarResultado(r) {
     ${r.erros.length ? `<div class="cartao"><b class="erros">Não consegui gerar:</b><ul>${r.erros.map((e) => `<li>Pedido ${esc(e.pedido)}: ${esc(e.erro)}</li>`).join("")}</ul></div>` : ""}
     ${Object.values(grupos).map((ls, k) => `<div class="grupo-corte">
       <div class="cab"><span>${k + 1}. Na plotter, selecione <b>${esc(ls[0].plt)}</b></span><span>${plural(ls.reduce((t, l) => t + l.folhas_neste_plt, 0), "folha", "folhas")}</span></div>
-      <ul class="lista-simples">${ls.map((l) => `<li><div style="flex:1"><b>Pedido ${esc(l.pedido)}</b> <small>· ${l.paginas === "1" ? "página 1" : "páginas " + esc(l.paginas)}${l.extras ? ` · ${fmt(l.extras)} extras` : ""}</small></div>
+      <ul class="lista-simples">${ls.map((l) => `<li><div style="flex:1"><b>Pedido ${esc(l.pedido)}</b> <small>· ${l.paginas === "1" ? "página 1" : "páginas " + esc(l.paginas)}${l.extras ? ` · +${fmt(l.extras)} de brinde` : ""}</small></div>
         <a href="${arq(l.pdf)}" target="_blank"><button class="mini">Abrir PDF</button></a></li>`).join("")}</ul></div>`).join("")}`;
   $("#abrir-res").addEventListener("click", () => abrirPasta(r.pasta));
   $("#resultado-gerar").scrollIntoView({ behavior: "smooth" });
@@ -605,7 +605,7 @@ $("#btn-salvar-ajuste").addEventListener("click", async () => {
 $("#modal-fechar").addEventListener("click", () => { $("#modal").hidden = true; });
 
 /* ------------------------------------------------------------------ SKUs */
-async function carregarSkus() { S.skus = (await tenta(() => api("/api/skus"))) || []; renderSkus(); carregarCatalogo(); }
+async function carregarSkus() { S.skus = (await tenta(() => api("/api/skus"))) || []; renderSkus(); carregarCatalogo(); carregarLegenda(); }
 async function carregarCatalogo(dados) {
   const r = dados || (await tenta(() => api("/api/catalogo"))); if (!r) return;
   const c = r.catalogo;
@@ -618,12 +618,26 @@ async function carregarCatalogo(dados) {
       <td>${l.gabarito ? `${esc(l.gabarito)}<br><small>${l.capacidade} por folha</small> <span class="plt">${esc(l.plt)}</span>${l.status === "demonstracao" ? ` <span class="tag demo">DEMO</span>` : l.status === "validado" ? ` <span class="tag ok">validado</span>` : ` <span class="tag pend">em validação</span>`}` : `<span class="tag erro">sem gabarito</span>`}</td>
       ${l.gabarito ? l.quantidades.map((q) => q.situacao === "exata" ? `<td><span class="tag ok">${q.cheias} folha(s)</span></td>`
         : q.situacao === "parcial" ? `<td><span class="tag ok">${q.cheias} + parcial ${q.resto}</span><br><span class="plt">${esc(q.parcial)}</span></td>`
-        : `<td><span class="tag pend">${q.cheias} + sobra ${q.resto}</span><br><small>falta parcial de ${q.resto} ou +${q.extras_se_completar} extras</small></td>`).join("")
+        : `<td><span class="tag ok">${q.cheias + 1} folha(s)</span><br><small>+${q.extras_se_completar} de brinde</small></td>`).join("")
         : c.quantidades.map(() => "<td>—</td>").join("")}</tr>`).join("")}</table></div>`;
 }
+async function carregarLegenda(modelo) {
+  const r = await tenta(() => api("/api/legenda/previa", { method: "POST", json: modelo !== undefined ? { modelo } : {} })); if (!r) return;
+  if (modelo === undefined) $("#leg-modelo").value = r.modelo;
+  $("#leg-campos").innerHTML = Object.entries(r.campos).map(([k, t]) => `<button class="mini" data-campo-leg="${k}" title="${esc(t)}">{${k}}</button>`).join("");
+  $$("#leg-campos [data-campo-leg]").forEach((b) => b.addEventListener("click", () => {
+    const inp = $("#leg-modelo"), pos = inp.selectionStart ?? inp.value.length;
+    inp.value = inp.value.slice(0, pos) + `{${b.dataset.campoLeg}}` + inp.value.slice(pos); inp.focus(); carregarLegenda(inp.value);
+  }));
+  $("#leg-exemplos").innerHTML = r.exemplos.map((t) => `<div class="leg-amostra">${esc(t)}</div>`).join("");
+  S.legPadrao = r.padrao;
+}
+$("#leg-modelo").addEventListener("input", (e) => carregarLegenda(e.target.value));
+$("#btn-salvar-leg").addEventListener("click", async () => { const r = await tenta(() => api("/api/config", { method: "POST", json: { modelo_legenda: $("#leg-modelo").value } })); if (r) aviso("✓ Modelo da mini legenda salvo. Vale para os próximos PDFs."); });
+$("#btn-leg-padrao").addEventListener("click", () => { $("#leg-modelo").value = S.legPadrao || ""; carregarLegenda($("#leg-modelo").value); });
 $("#cat-extras").addEventListener("change", async (e) => {
   const r = await tenta(() => api("/api/config", { method: "POST", json: { completar_folha_padrao: e.target.checked } }));
-  if (r) aviso(e.target.checked ? "Extras por padrão ativado para lotes novos." : "Extras por padrão desativado: lotes novos pedirão decisão na última folha.");
+  if (r) aviso(e.target.checked ? "Sobras de brinde ativado para lotes novos." : "Sobras de brinde desativado: lotes novos pedirão decisão na última folha.");
 });
 $("#btn-salvar-cat").addEventListener("click", async () => {
   const formatos = [["#cat-red", "redondo"], ["#cat-qua", "quadrado"]].filter(([i]) => $(i).checked).map(([, f]) => f);

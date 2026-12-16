@@ -99,7 +99,7 @@
   </div>
   <label class="interruptor">
     <input type="checkbox" id="lote-completar"><span class="chave"></span>
-    <span><b>Completar a última folha</b> com a mesma arte (o cliente recebe alguns adesivos a mais)</span>
+    <span><b>Sobras de brinde:</b> a última folha sai cheia e o que passar do pedido vai de brinde para o cliente</span>
   </label>
   <div id="aviso-demo" class="faixa-demo" hidden>🧪 Alguns pedidos estão usando o <b>molde de exemplo</b>. Serve para testar; para produzir, cadastre o seu molde real em <b>Ajustes → Moldes de folha</b>.</div>
   <div id="tabela-conferir" class="lista-cartoes"></div>
@@ -144,9 +144,15 @@
       <label>&nbsp;<button id="btn-salvar-cat" class="primario">Salvar catálogo</button></label>
     </div>
     <label class="interruptor"><input type="checkbox" id="cat-extras"><span class="chave"></span>
-      <span><b>Extras por padrão:</b> em lotes novos, completar a última folha com a mesma arte</span></label>
+      <span><b>Sobras de brinde (padrão):</b> a última folha sai cheia com a mesma arte e o que passar do pedido vai de brinde</span></label>
+    <h3>Mini legenda</h3>
+    <p class="dica">Texto impresso dentro do contorno da legenda. Clique num campo para inserir no modelo.</p>
+    <div class="linha"><input type="text" id="leg-modelo" style="flex:1;font-family:Consolas,monospace">
+      <button id="btn-salvar-leg" class="primario">Salvar</button><button id="btn-leg-padrao">Voltar ao padrão</button></div>
+    <div id="leg-campos" class="linha"></div>
+    <div id="leg-exemplos" class="leg-exemplos"></div>
     <h3>O que cada tamanho e quantidade precisa</h3>
-    <p class="dica">Para 1 kit: quantas folhas cheias e quanto sobra. Sobra = folha completada com extras (padrão) ou um molde parcial com outro PLT.</p>
+    <p class="dica">Para 1 kit: quantas folhas e quanto vai de brinde completando a folha (padrão). Se um dia quiser a quantidade exata, cadastre um molde parcial com outro PLT.</p>
     <div id="cobertura"></div>
   </div>
   <details class="cartao">
