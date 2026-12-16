@@ -119,15 +119,42 @@ def ler(caminho, sangria_mm=1.0) -> dict:
 
     ids_contorno = {id(o["obj"]) for o in membros}
     outros = [o for o in objs if id(o["obj"]) not in ids_contorno]
-    legenda = _sugerir_legenda(W, H, posicoes, tamanho, sangria_mm, outros)
+    contorno_leg = _contorno_legenda(outros, posicoes, tamanho, sangria_mm)
+    if contorno_leg:
+        o = contorno_leg
+        vertical = o["h"] > o["w"]
+        legenda = {"x": round(o["cx"], 2), "y": round(o["cy"], 2),
+                   "largura": round(o["h"] if vertical else o["w"], 2), "altura": round(o["w"] if vertical else o["h"], 2),
+                   "fonte_pt": 7, "rotacao": 90 if vertical else 0, "destacavel": True}
+        outros = [x for x in outros if x is not o]
+    else:
+        legenda = _sugerir_legenda(W, H, posicoes, tamanho, sangria_mm, outros)
     dentro_de_grupo = any(o["nivel"] > 0 for o in membros)
     return {
         "pagina": {"largura_mm": round(W, 2), "altura_mm": round(H, 2)},
         "rotacao": rot,
         "formato": formato, "tamanho_mm": tamanho, "posicoes": posicoes,
-        "legenda": legenda, "outros_objetos": len(outros),
+        "legenda": legenda, "legenda_do_corel": bool(contorno_leg), "outros_objetos": len(outros),
         "contornos_em_grupo": dentro_de_grupo,
     }
+
+
+def _contorno_legenda(outros, posicoes, tamanho, sangria):
+    """Contorno de corte da mini legenda desenhado no Corel: retângulo comprido (3 a 25 mm de altura, pelo menos
+    3× mais comprido que alto), fora da área dos adesivos. Se houver mais de um, usa o maior."""
+    meia = tamanho / 2 + sangria
+    cands = []
+    for o in outros:
+        if o["curvo"]:
+            continue
+        curto, longo = sorted((o["w"], o["h"]))
+        if not (3 <= curto <= 25 and longo >= 3 * curto and longo >= 20):
+            continue
+        invade = any(o["x0"] < p["x"] + meia and o["x1"] > p["x"] - meia and o["y0"] < p["y"] + meia and o["y1"] > p["y"] - meia
+                     for p in posicoes)
+        if not invade:
+            cands.append(o)
+    return max(cands, key=lambda o: o["w"] * o["h"]) if cands else None
 
 
 def _sugerir_legenda(W, H, posicoes, tamanho, sangria, outros):
@@ -162,11 +189,14 @@ def gerar_base(caminho_ref, destino) -> dict:
         H = pg.get_height() * PT_MM
         removidos = 0
         alvo = info["tamanho_mm"]
+        lg = info["legenda"] if info.get("legenda_do_corel") else None
         for o in _objetos(pg, H):
             forma_ok = ("redondo" if o["curvo"] else "quadrado") == info["formato"]
             if o["nivel"] == 0 and forma_ok and abs(o["w"] - alvo) <= 0.6 and abs(o["h"] - alvo) <= 0.6:
                 pg.remove_obj(o["obj"])
                 removidos += 1
+            elif lg and o["nivel"] == 0 and not o["curvo"] and abs(o["cx"] - lg["x"]) < 0.3 and abs(o["cy"] - lg["y"]) < 0.3:
+                pg.remove_obj(o["obj"])                    # contorno da legenda (é corte, não impressão)
         pg.gen_content()
         doc.save(str(destino))
     finally:

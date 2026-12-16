@@ -131,6 +131,8 @@ def analisar_item(lote, it, todos_gab=None) -> dict:
             if plano["status"] != "ok":
                 pend.append(plano["motivo"])
     avisos = []
+    if g is not None and (g.get("plt_conferencia") or {}).get("ok") is False:
+        pend.append(f"O arquivo de corte do molde \"{g.get('nome')}\" não confere com o layout. Confira o PLT em Ajustes → Moldes.")
     if g is not None and g.get("status") == "demonstracao":
         avisos.append("Gabarito de DEMONSTRAÇÃO (não validado para produção).")
     elif g is not None and g.get("status") == "em_validacao":

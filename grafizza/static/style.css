@@ -191,3 +191,4 @@ small { color: var(--suave); }
 .jeito-facil p { margin: 4px 0 10px; color: var(--texto); font-size: 14px; }
 .mini-soltar { padding: 14px; background: #fff; }
 .lista-ok { list-style: none; padding: 0; margin: 10px 0; } .lista-ok li { padding: 2px 0; color: var(--ok); font-weight: 600; } .lista-ok li.avisos { color: var(--atencao); }
+.conferir-plt { margin-top: 16px; background: #fff; }

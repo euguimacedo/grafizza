@@ -234,6 +234,12 @@ def validar(g: dict) -> dict:
             if lb[0] < b[2] and lb[2] > b[0] and lb[1] < b[3] and lb[3] > b[1]:
                 erros.append(f"Área da legenda invade o adesivo da posição {n}.")
                 break
+    conf = g.get("plt_conferencia")
+    if g.get("status") != "demonstracao":
+        if not conf:
+            avisos.append("Arquivo de corte (PLT) ainda não conferido com o molde.")
+        elif not conf.get("ok"):
+            erros.append(f"O arquivo de corte {conf.get('arquivo', '')} NÃO confere com o molde.")
     if g.get("status") == "demonstracao":
         avisos.append("Gabarito de DEMONSTRAÇÃO: não usar em produção.")
     return {"erros": erros, "avisos": avisos}

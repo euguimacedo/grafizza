@@ -438,11 +438,31 @@ def gab_salvar():
     existente = gab.carregar(dados["id"]) if dados.get("id") else None
     if existente and existente.get("base_pdf") and not base:
         dados["base_pdf"] = existente["base_pdf"]
+    if existente and existente.get("plt_conferencia"):
+        mesmo = (gab.normalizar(dados)["posicoes"] == existente["posicoes"] and dados.get("plt") == existente.get("plt")
+                 and gab.normalizar(dados)["corte_mm"] == existente["corte_mm"] and dados.get("formato") == existente.get("formato"))
+        if mesmo:
+            dados["plt_conferencia"] = existente["plt_conferencia"]
     if dados.get("status") == "validado" and not dados.get("validado_em"):
         import datetime as _dt
         dados["validado_em"] = _dt.datetime.now().isoformat(timespec="seconds")
     g = gab.salvar(dados, base_pdf_origem=base)
     return jsonify({**g, "capacidade": gab.capacidade(g), "validacao": gab.validar(g)})
+
+
+@app.post("/api/gabaritos/<gid>/conferir-plt")
+def gab_conferir_plt(gid):
+    """Confere o arquivo de corte (PLT) com o molde e guarda o resultado no molde."""
+    import datetime as _dt
+    from . import plt
+    g = gab.carregar(gid) or abort(404)
+    f = request.files["arquivo"]
+    texto = f.read().decode("latin-1", errors="ignore")
+    r = plt.conferir(texto, g, Path(f.filename or "").name)
+    g["plt_conferencia"] = {"arquivo": Path(f.filename or "").name, "data": _dt.datetime.now().isoformat(timespec="seconds"),
+                            "ok": r["ok"], "resumo": r["resumo"], "itens": r["itens"]}
+    g = gab.salvar(g)
+    return jsonify({**r, "gabarito": {**g, "capacidade": gab.capacidade(g), "validacao": gab.validar(g)}})
 
 
 @app.post("/api/gabaritos/ler-referencia")

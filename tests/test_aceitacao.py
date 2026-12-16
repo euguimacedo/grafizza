@@ -402,7 +402,7 @@ def test_enquadramento_automatico_nada_importante_fora_do_corte(dados, formato, 
         assert max(abs(p[c] - fundo[c]) for c in range(3)) <= 12, (ang, p)
 
 
-def _pdf_corel(destino, formato="redondo", tam=30, cols=9, linhas=12, passo=34, x0=24, y0=26):
+def _pdf_corel(destino, formato="redondo", tam=30, cols=9, linhas=12, passo=34, x0=24, y0=26, legenda=None):
     """Imita o PDF exportado do Corel: marcas pretas nos cantos + contornos de corte (traço fino, sem preenchimento)."""
     from reportlab.pdfgen import canvas
     c = canvas.Canvas(str(destino), pagesize=(320 * MM, 450 * MM))
@@ -419,6 +419,9 @@ def _pdf_corel(destino, formato="redondo", tam=30, cols=9, linhas=12, passo=34, 
                 c.circle(x * MM, (450 - y) * MM, tam / 2 * MM, stroke=1, fill=0)
             else:
                 c.rect((x - tam / 2) * MM, (450 - y - tam / 2) * MM, tam * MM, tam * MM, stroke=1, fill=0)
+    if legenda:                                                   # contorno de corte da mini legenda (x, y, larg, alt)
+        lx, ly, lw, lh = legenda
+        c.rect((lx - lw / 2) * MM, (450 - ly - lh / 2) * MM, lw * MM, lh * MM, stroke=1, fill=0)
     c.showPage()
     c.save()
     return centros
@@ -442,3 +445,76 @@ def test_molde_a_partir_do_pdf_do_corel(dados, formato):
                           "plt": "X.PLT"}, base_pdf_origem=base)
     v = gabaritos.validar(g)
     assert v["erros"] == [], v
+
+
+def test_contorno_da_legenda_desenhado_no_corel(dados):
+    """O retângulo da mini legenda vira a área da legenda (destacável) e sai do PDF-base."""
+    from grafizza import referencia
+    ref = dados / "corel_leg.pdf"
+    _pdf_corel(ref, "redondo", legenda=(160, 438, 180, 8))
+    r = referencia.ler(ref)
+    assert r["legenda_do_corel"] is True and len(r["posicoes"]) == 108
+    assert r["legenda"] == {"x": 160.0, "y": 438.0, "largura": 180.0, "altura": 8.0, "fonte_pt": 7, "rotacao": 0,
+                            "destacavel": True}
+    base = dados / "base_leg.pdf"
+    referencia.gerar_base(ref, base)
+    import pypdfium2 as pdfium
+    d = pdfium.PdfDocument(str(base))
+    assert len(list(d[0].get_objects())) == 4                     # só as 4 marcas
+    d.close()
+
+
+def _plt(centros, tam=30, formato="redondo", legenda=None, unid=40, transf=lambda x, y: (y, x), desloc=(800, 1200)):
+    """Gera um PLT (HPGL) como a plotter veria: unidades de 1/40 mm, folha girada/espelhada e deslocada."""
+    cmds = ["IN", "SP1"]
+
+    def pt(x, y):
+        tx, ty = transf(x, y)
+        return f"{round((tx + desloc[0] / unid * 0 + desloc[0]) * unid)},{round((ty + desloc[1]) * unid)}"
+
+    for cx, cy in centros:
+        if formato == "redondo":
+            pts = [(cx + tam / 2 * math.cos(2 * math.pi * k / 72), cy + tam / 2 * math.sin(2 * math.pi * k / 72)) for k in range(73)]
+        else:
+            h = tam / 2
+            pts = [(cx - h, cy - h), (cx + h, cy - h), (cx + h, cy + h), (cx - h, cy + h), (cx - h, cy - h)]
+        cmds.append("PU" + pt(*pts[0]))
+        cmds.append("PD" + ",".join(pt(*q) for q in pts[1:]))
+    if legenda:
+        lx, ly, lw, lh = legenda
+        q = [(lx - lw / 2, ly - lh / 2), (lx + lw / 2, ly - lh / 2), (lx + lw / 2, ly + lh / 2), (lx - lw / 2, ly + lh / 2), (lx - lw / 2, ly - lh / 2)]
+        cmds.append("PU" + pt(*q[0]))
+        cmds.append("PD" + ",".join(pt(*v) for v in q[1:]))
+    cmds.append("PU0,0")
+    return ";".join(cmds) + ";"
+
+
+import math  # noqa: E402
+
+
+def test_conferencia_do_plt(dados):
+    from grafizza import gabaritos, plt, referencia
+    ref = dados / "corel_plt.pdf"
+    centros = _pdf_corel(ref, "redondo", legenda=(160, 438, 180, 8))
+    r = referencia.ler(ref)
+    g = {"nome": "3x3", "formato": "redondo", "corte_mm": {"largura": 30, "altura": 30}, "posicoes": r["posicoes"],
+         "legenda": r["legenda"], "plt": "SRA3_3X3_R108.PLT"}
+    # PLT certo: folha girada na plotter e deslocada
+    certo = plt.conferir(_plt(centros, legenda=(160, 438, 180, 8)), g, "SRA3_3X3_R108.PLT")
+    assert certo["ok"], certo["itens"]
+    # sem o contorno da legenda
+    sem_leg = plt.conferir(_plt(centros), g, "SRA3_3X3_R108.PLT")
+    assert not sem_leg["ok"] and any("legenda" in t for ok, t in sem_leg["itens"] if not ok)
+    # PLT de outro tamanho (4x4)
+    outro = plt.conferir(_plt(centros, tam=40), g, "SRA3_4X4.PLT")
+    assert not outro["ok"] and "outro tamanho" in outro["resumo"]
+    # espaçamento diferente (35 mm em vez de 34)
+    errado = [(24 + (x - 24) * 35 / 34, 26 + (y - 26) * 35 / 34) for x, y in centros]
+    esp = plt.conferir(_plt(errado, legenda=(160, 438, 180, 8)), g, "SRA3_3X3_R108.PLT")
+    assert not esp["ok"] and any("NÃO conferem" in t for ok, t in esp["itens"])
+    # quadrado no lugar de redondo
+    quad = plt.conferir(_plt(centros, formato="quadrado", legenda=(160, 438, 180, 8)), g, "SRA3_3X3_R108.PLT")
+    assert not quad["ok"] and any(t.startswith("Formato") for ok, t in quad["itens"] if not ok)
+    # nome do arquivo diferente do cadastrado
+    nome = plt.conferir(_plt(centros, legenda=(160, 438, 180, 8)), g, "OUTRO.PLT")
+    assert not nome["ok"] and any("Nome do arquivo" in t for ok, t in nome["itens"])

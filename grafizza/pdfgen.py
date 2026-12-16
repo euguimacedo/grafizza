@@ -137,19 +137,22 @@ def desenhar_legenda(c, g, texto):
     if not lg:
         return
     x, y = gab.para_pdf(g, lg["x"], lg["y"])
-    margem = 1.5 if lg.get("destacavel") else 0.5
+    # legenda destacável (com contorno de corte no PLT): o texto fica inteiro dentro, longe da faca
+    margem = 1.5 if lg.get("destacavel") else 0.5          # mm nas pontas
+    margem_v = 1.0 if lg.get("destacavel") else 0.3        # mm em cima e embaixo
     disp = (lg["largura"] - 2 * margem) * mm
     tam = float(lg.get("fonte_pt") or 7)
     larg = stringWidth(texto, FONTE_LEGENDA, tam)
     if larg > disp:
         tam = tam * disp / larg
-    tam = min(tam, (lg["altura"] - 2 * margem * 0.5) * mm * 0.8)
+    # maiúsculas e números ocupam ~0,72 do tamanho da fonte
+    tam = max(3.0, min(tam, (lg["altura"] - 2 * margem_v) * mm / 0.72))
     c.saveState()
     c.translate(x, y)
     c.rotate(lg.get("rotacao", 0))
     c.setFillColorRGB(0, 0, 0)
     c.setFont(FONTE_LEGENDA, tam)
-    c.drawCentredString(0, -tam * 0.35, texto)
+    c.drawCentredString(0, -tam * 0.36, texto)  # centraliza a altura das maiúsculas
     c.restoreState()
 
 

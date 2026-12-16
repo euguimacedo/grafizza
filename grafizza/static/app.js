@@ -656,10 +656,16 @@ async function carregarGabaritos() {
   $("#lista-gabaritos").innerHTML = S.gabaritos.map((g) => `<div class="gab-item ${S.gabAtual === g.id ? "ativo" : ""}" data-id="${g.id}">
     <b>${esc(g.nome)}</b> <span class="tag ${st[g.status]}">${({ demonstracao: "exemplo", em_validacao: "em teste", validado: "validado" })[g.status] || g.status}</span><br>
     <small>${g.capacidade} posições · ${g.corte_mm.largura}×${g.corte_mm.altura} mm ${g.formato} · ${g.tipo}</small><br><span class="plt">${esc(g.plt || "sem PLT")}</span>
-    ${g.validacao.erros.length ? `<span class="tag erro">${g.validacao.erros.length} erro(s)</span>` : ""}</div>`).join("");
+    ${g.validacao.erros.length ? `<span class="tag erro">${g.validacao.erros.length} erro(s)</span>` : ""}
+    ${g.status === "demonstracao" ? "" : g.plt_conferencia ? (g.plt_conferencia.ok ? `<span class="tag ok">✂ PLT conferido</span>` : `<span class="tag erro">✂ PLT não confere</span>`) : `<span class="tag pend">✂ PLT não conferido</span>`}</div>`).join("");
   $$(".gab-item").forEach((d) => d.addEventListener("click", () => { S.gabAtual = d.dataset.id; carregarGabaritos(); }));
   const g = S.gabaritos.find((x) => x.id === S.gabAtual);
   if (g || !$("#form-gab").innerHTML) formGab(g || null);
+}
+function resultadoPlt(c) {
+  const quando = c.data ? new Date(c.data).toLocaleString("pt-BR") : "";
+  return `<p class="st ${c.ok ? "ok" : "erro"}">${c.ok ? "✓" : "⚠"} ${esc(c.resumo)} <small>· ${esc(c.arquivo || "")} · ${esc(quando)}</small></p>
+    <ul class="lista-ok">${(c.itens || []).map(([ok, t]) => `<li class="${ok ? "" : "avisos"}">${ok ? "✓" : "⚠"} ${esc(t)}</li>`).join("")}</ul>`;
 }
 function formGab(g) {
   const n = g || { nome: "", status: "em_validacao", tipo: "cheia", pagina: { largura_mm: 320, altura_mm: 450 }, origem: "superior_esquerdo", formato: "quadrado",
@@ -710,6 +716,11 @@ function formGab(g) {
       passo X <input type="number" id="gr-px" step="0.01" style="width:75px"> passo Y <input type="number" id="gr-py" step="0.01" style="width:75px"> <button type="button" id="gr-ok" class="mini">Preencher</button></div>
   </fieldset>
   <label>Observações <textarea id="g-obs" rows="2">${esc(n.observacoes || "")}</textarea></label>
+  ${g ? `<div class="jeito-facil conferir-plt"><b>✂ Conferir o arquivo de corte (PLT)</b>
+    <p>Envie o PLT que vai no U Disk. O Grafizza confere se ele bate com este molde: quantidade, tamanho, formato,
+      espaçamento dos adesivos e o contorno da mini legenda. Se for o PLT errado, ele avisa.</p>
+    <label class="soltar mini-soltar"><input type="file" id="g-plt-arq" accept=".plt,.PLT,.hpgl,.hpg,.txt" hidden><span>✂ <u>Escolher o arquivo .PLT</u></span></label>
+    <div id="g-plt-res">${g.plt_conferencia ? resultadoPlt(g.plt_conferencia) : ""}</div></div>` : ""}
   ${g ? `<div class="${g.validacao.erros.length ? "erros" : ""}"><b>Validação:</b> ${g.validacao.erros.length ? `<ul>${g.validacao.erros.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>` : "sem erros."}</div>
     ${g.validacao.avisos.length ? `<ul class="avisos">${g.validacao.avisos.slice(0, 8).map((e) => `<li>${esc(e)}</li>`).join("")}</ul>` : ""}` : ""}
   <div class="linha"><button type="button" class="primario" id="g-salvar">Salvar e validar</button>
@@ -727,16 +738,17 @@ function formGab(g) {
     $("#g-pw").value = r.pagina.largura_mm; $("#g-ph").value = r.pagina.altura_mm; $("#g-origem").value = "superior_esquerdo";
     $("#g-formato").value = r.formato; $("#g-cw").value = r.tamanho_mm; $("#g-ch").value = r.tamanho_mm;
     $("#g-pos").value = r.posicoes.map((p) => `${p.n};${p.x};${p.y}`).join("\n"); $("#g-npos").textContent = r.posicoes.length;
-    if (r.legenda) { $("#g-lx").value = r.legenda.x; $("#g-ly").value = r.legenda.y; $("#g-lw").value = r.legenda.largura; $("#g-lh").value = r.legenda.altura; $("#g-lf").value = r.legenda.fonte_pt; $("#g-lr").value = 0; }
+    if (r.legenda) { $("#g-lx").value = r.legenda.x; $("#g-ly").value = r.legenda.y; $("#g-lw").value = r.legenda.largura; $("#g-lh").value = r.legenda.altura; $("#g-lf").value = r.legenda.fonte_pt; $("#g-lr").value = r.legenda.rotacao || 0; $("#g-ld").checked = !!r.legenda.destacavel; }
     if (!$("#g-nome").value.trim()) $("#g-nome").value = `SRA3 ${cm(r.tamanho_mm * 10 / 10)} ${r.formato} ${r.posicoes.length} (folha cheia)`.replace(" cm ", " ");
     const ok = (t) => `<li>✓ ${t}</li>`, av = (t) => `<li class="avisos">⚠ ${t}</li>`;
     $("#g-ref-res").innerHTML = `<ul class="lista-ok">
       ${ok(`Encontrei <b>${r.posicoes.length} adesivos ${esc(r.formato)}s de ${String(r.tamanho_mm).replace(".", ",")} mm</b>`)}
       ${ok(`Folha de ${String(r.pagina.largura_mm).replace(".", ",")} × ${String(r.pagina.altura_mm).replace(".", ",")} mm`)}
       ${r.contornos_removidos >= r.posicoes.length ? ok("PDF-base gerado sem os contornos (só marcas)") : av("Não consegui tirar os contornos do PDF (estão agrupados). Desagrupe no Corel ou envie o PDF-base separado abaixo.")}
-      ${r.legenda ? ok("Faixa da legenda sugerida junto da borda") : av("Não achei espaço livre para a legenda: preencha a faixa abaixo.")}
+      ${r.legenda_do_corel ? ok("Contorno da mini legenda encontrado: o texto vai entrar inteiro dentro dele (legenda destacável)")
+        : r.legenda ? ok("Faixa da legenda sugerida junto da borda (sem contorno de corte)") : av("Não achei espaço livre para a legenda: preencha a faixa abaixo.")}
       ${r.rotacao ? av(`O PDF veio com a página girada (${r.rotacao}°). Confira a orientação.`) : ""}
-    </ul><p><b>Falta só:</b> escrever o <b>nome exato do arquivo de corte (PLT)</b> e clicar em <b>Salvar e validar</b>.</p>`;
+    </ul><p><b>Falta só:</b> escrever o <b>nome exato do arquivo de corte (PLT)</b>, clicar em <b>Salvar e validar</b> e depois conferir o PLT logo abaixo.</p>`;
     $("#g-plt").focus();
   });
   $("#g-base").addEventListener("change", async (e) => {
@@ -752,6 +764,15 @@ function formGab(g) {
     $("#g-pos").value = out.join("\n"); $("#g-npos").textContent = out.length;
   });
   $("#g-salvar").addEventListener("click", () => salvarGab(g));
+  const arqPlt = $("#g-plt-arq");
+  if (arqPlt) arqPlt.addEventListener("change", async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    const fd = new FormData(); fd.append("arquivo", f);
+    const r = await tenta(() => api(`/api/gabaritos/${g.id}/conferir-plt`, { method: "POST", body: fd }));
+    if (!r) return;
+    aviso(r.ok ? "✓ O PLT confere com o molde." : "⚠ O PLT NÃO confere com o molde. Veja os detalhes.", !r.ok);
+    S.gabAtual = g.id; $("#form-gab").innerHTML = ""; carregarGabaritos();
+  });
   if (g) {
     $("#g-del").addEventListener("click", async () => { if (confirm("Excluir gabarito?")) { await api(`/api/gabaritos/${g.id}`, { method: "DELETE" }); S.gabAtual = null; $("#form-gab").innerHTML = ""; carregarGabaritos(); } });
     $("#g-dup").addEventListener("click", () => { formGab(null); preencherDe(g); });
