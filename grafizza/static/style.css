@@ -8,7 +8,9 @@ nav button { border: 1px solid transparent; background: none; padding: 7px 12px;
 nav button i { font-style: normal; display: inline-block; width: 20px; height: 20px; line-height: 20px; text-align: center; border-radius: 50%; background: #e7e8eb; margin-right: 4px; font-size: 12px; }
 nav button.ativo { background: #fde7f1; color: var(--cor); border-color: #f6b6d3; } nav button.ativo i { background: var(--cor); color: #fff; }
 nav .sep { width: 1px; height: 24px; background: var(--borda); margin: 0 6px; }
-#lote-atual { margin-left: auto; color: var(--cinza); }
+#lote-atual { color: var(--cinza); }
+.direita { margin-left: auto; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.direita button { padding: 5px 10px; font-size: 13px; }
 main { padding: 16px; }
 .aba { display: none; } .aba.ativa { display: block; }
 .cols { display: flex; gap: 16px; align-items: flex-start; } .cols > .painel { flex: 1; } .cols > .estreito { flex: 0 0 340px; }

@@ -96,13 +96,18 @@ async function carregarLotes() {
   const ls = await tenta(() => api("/api/lotes")); if (!ls) return;
   $("#lista-lotes").innerHTML = ls.length ? ls.map((l) => `<div class="lote-item ${S.lote && S.lote.id === l.id ? "ativo" : ""}" data-id="${l.id}">
       <b>${esc(l.nome)}</b><br><small>${l.itens} itens · ${l.geracoes} geração(ões) · ${esc(l.criado.replace("T", " "))}</small>
-      <button class="mini" data-excluir="${l.id}" style="float:right">excluir</button></div>`).join("") : `<p class="dica">Nenhum lote ainda.</p>`;
+      <div class="linha"><button class="mini primario" data-abrir-lote>Abrir lote</button><button class="mini" data-excluir="${l.id}">excluir</button></div></div>`).join("") : `<p class="dica">Nenhum lote ainda.</p>`;
   $$("#lista-lotes .lote-item").forEach((d) => d.addEventListener("click", async (e) => {
     if (e.target.dataset.excluir) {
       if (confirm("Excluir este lote? (os PDFs já gerados continuam na pasta de saída)")) { await api(`/api/lotes/${e.target.dataset.excluir}`, { method: "DELETE" }); if (S.lote && S.lote.id === e.target.dataset.excluir) setLote(null); carregarLotes(); }
       return;
     }
-    setLote(await api(`/api/lotes/${d.dataset.id}`)); carregarLotes();
+    const l = await tenta(() => api(`/api/lotes/${d.dataset.id}`)); if (!l) return;
+    setLote(l);
+    // abre na etapa que precisa de atenção: artes pendentes -> etapa 2; senão -> etapa 3
+    const faltaArte = l.itens.some((i) => (i.arte || {}).status !== "confirmada");
+    aviso(`Lote "${l.nome}" aberto: ${l.resumo.prontos} de ${l.resumo.itens} itens prontos.`);
+    abrirAba(faltaArte ? "artes" : "conferir");
   }));
 }
 
