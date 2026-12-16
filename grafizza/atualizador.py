@@ -141,7 +141,8 @@ def verificar_e_atualizar() -> dict:
         res = aplicar_pacote(baixar_pacote(cfg, ult["id"]))
         if res["requirements_mudou"]:
             instalar_componentes()
-        ARQ_VERSAO.write_text(f"{ult['id']}\n{ult['data']}\n{ult['mensagem']}\n", encoding="utf-8")
+        instalado_em = time.strftime("%Y-%m-%dT%H:%M:%S")      # hora local do computador
+        ARQ_VERSAO.write_text(f"{ult['id']}\n{ult['data']}\n{ult['mensagem']}\n{instalado_em}\n", encoding="utf-8")
         _log(f"atualizado: {res['arquivos']} arquivos")
         return {"atualizado": True, "versao": ult, "motivo": "ok"}
     except Exception as e:  # noqa: BLE001
@@ -151,8 +152,11 @@ def verificar_e_atualizar() -> dict:
 
 def info_versao() -> dict:
     linhas = ARQ_VERSAO.read_text(encoding="utf-8").strip().splitlines() if ARQ_VERSAO.exists() else []
+    instalado = linhas[3] if len(linhas) > 3 else ""
+    if not instalado and ARQ_VERSAO.exists():            # versões antigas: usa a hora em que o arquivo foi gravado
+        instalado = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(ARQ_VERSAO.stat().st_mtime))
     return {"id": linhas[0][:7] if linhas else "", "data": linhas[1] if len(linhas) > 1 else "",
-            "mensagem": linhas[2] if len(linhas) > 2 else "",
+            "mensagem": linhas[2] if len(linhas) > 2 else "", "instalado_em": instalado,
             "automatica": bool(configuracao().get("repositorio"))}
 
 

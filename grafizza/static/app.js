@@ -857,8 +857,10 @@ $("#btn-encerrar").addEventListener("click", async () => {
 async function mostrarVersao() {
   const r = await api("/api/ping").catch(() => null); if (!r) return null;
   const v = r.instalada || {};
-  $("#versao").textContent = v.id ? `versão ${v.data ? v.data.slice(0, 10).split("-").reverse().join("/") : ""} (${v.id})` : `versão ${r.versao}`;
-  $("#versao").title = v.mensagem || "";
+  // "Atualizado em 16/12/2026 às 23:45": hora em que esta versão foi instalada neste computador
+  const m = String(v.instalado_em || "").match(/(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+  $("#versao").textContent = m ? `Atualizado em ${m[3]}/${m[2]}/${m[1]} às ${m[4]}:${m[5]}` : (v.id ? `versão ${v.id}` : `versão ${r.versao}`);
+  $("#versao").title = [v.mensagem, v.id ? `versão ${v.id}` : ""].filter(Boolean).join(" · ");
   $("#btn-atualizar").hidden = !v.automatica;
   return v.id || r.versao;
 }

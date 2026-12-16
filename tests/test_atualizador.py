@@ -57,6 +57,8 @@ def test_aplica_versao_nova_preservando_dados(instalacao, monkeypatch):
     assert pip == [1]                                   # requirements mudou -> instala componentes
     assert A.versao_instalada() == "abc1234"
     assert A.info_versao()["mensagem"] == "Extras por padrão"
+    import re as _re
+    assert _re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}", A.info_versao()["instalado_em"])
     # segunda abertura: nada a fazer
     r = A.verificar_e_atualizar()
     assert r["atualizado"] is False and r["motivo"] == "já está na versão mais recente"
