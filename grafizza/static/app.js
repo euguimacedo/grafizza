@@ -205,6 +205,10 @@ function statusArte(a) {
     ambigua: `<span class="st atencao">Escolha a arte certa</span>`, ausente: `<span class="st erro">Falta a arte</span>` }[st];
 }
 function filtros(el, atual, opcoes, aoMudar) {
+  // só mostra os filtros quando há pedidos dos dois tipos; senão eles não mudam nada
+  const temMistura = opcoes.slice(1).every(([, , n]) => n > 0);
+  el.hidden = !temMistura;
+  if (!temMistura && atual !== "todos") { aoMudar("todos"); return; }
   el.innerHTML = opcoes.map(([v, t]) => `<button data-v="${v}" class="${v === atual ? "ativo" : ""}">${t}</button>`).join("");
   $$("button", el).forEach((b) => b.addEventListener("click", () => aoMudar(b.dataset.v)));
 }
@@ -213,7 +217,7 @@ function renderArtes() {
   if (S.lote.pasta_artes && !$("#pasta-artes").value) $("#pasta-artes").value = S.lote.pasta_artes;
   const todos = S.lote.itens, falta = todos.filter((i) => (i.arte || {}).status !== "confirmada");
   $("#artes-resumo").textContent = falta.length ? `Faltam ${plural(falta.length, "arte", "artes")} de ${todos.length} pedidos.` : (todos.length === 1 ? "A arte está pronta. 🎉" : `Todas as ${todos.length} artes estão prontas. 🎉`);
-  filtros($("#filtro-artes"), S.filtroArtes, [["todos", `Todos (${todos.length})`], ["falta", `Faltando (${falta.length})`], ["prontos", `Prontos (${todos.length - falta.length})`]], (v) => { S.filtroArtes = v; renderArtes(); });
+  filtros($("#filtro-artes"), S.filtroArtes, [["todos", `Todos (${todos.length})`, todos.length], ["falta", `Faltando arte (${falta.length})`, falta.length], ["prontos", `Com arte (${todos.length - falta.length})`, todos.length - falta.length]], (v) => { S.filtroArtes = v; renderArtes(); });
   const itens = todos.filter((i) => S.filtroArtes === "todos" || (S.filtroArtes === "falta") === ((i.arte || {}).status !== "confirmada"));
   el.innerHTML = itens.length ? itens.map((i) => {
     const a = i.arte || {};
@@ -236,7 +240,7 @@ function renderArtes() {
         ${a.caminho ? `<button class="mini" data-ajustar>Ver no adesivo</button>` : ""}
       </div>
     </div>`;
-  }).join("") : `<div class="vazio">Nada por aqui.</div>`;
+  }).join("") : `<div class="vazio">Nenhum pedido neste filtro.</div>`;
   $$(".pedido-cartao", el).forEach((card) => {
     const id = card.dataset.id;
     card.addEventListener("click", (e) => { if (!e.target.closest("button, input, figure, label")) marcarLinhaAtiva(id); });
@@ -331,7 +335,7 @@ function traduzPendencia(t) {
   if (t.startsWith("Arte ausente")) return "Falta a arte (volte na etapa Artes).";
   if (t.startsWith("Arte sugerida")) return "Confirme a arte na etapa Artes.";
   if (t.startsWith("Arte ambígua")) return "Escolha a arte certa na etapa Artes.";
-  if (t.startsWith("Sem gabarito")) return "Ainda não há molde de folha para esse tamanho e formato (cadastre em Ajustes → Moldes).";
+  if (t.startsWith("Sem gabarito")) return "Ainda não há molde de folha para esse tamanho e formato.";
   if (t.startsWith("Escolha o formato")) return "Escolha o formato: redondo ou quadrado.";
   if (t.startsWith("Variação desconhecida")) return "Não entendi o produto: confirme tamanho, quantidade e formato.";
   if (t.startsWith("Última folha")) return "A última folha não fecha: ligue “Completar a última folha” ou cadastre um molde parcial.";
@@ -341,8 +345,11 @@ function renderConferir() {
   const el = $("#tabela-conferir"); if (!S.lote) { el.innerHTML = ""; return; }
   $("#lote-completar").checked = !!S.lote.completar_folha;
   const todos = S.lote.itens, pend = todos.filter((i) => !i.pronto);
-  $("#conferir-resumo").textContent = pend.length ? `${plural(todos.length - pend.length, "pedido pronto", "pedidos prontos")} · ${plural(pend.length, "precisa", "precisam")} de atenção. Os prontos já podem ser impressos.` : `Tudo certo: ${plural(todos.length, "pedido pronto", "pedidos prontos")} para imprimir. 🎉`;
-  filtros($("#filtro-conf"), S.filtroConf, [["todos", `Todos (${todos.length})`], ["pend", `Atenção (${pend.length})`], ["ok", `Prontos (${todos.length - pend.length})`]], (v) => { S.filtroConf = v; renderConferir(); });
+  const nOk = todos.length - pend.length;
+  $("#conferir-resumo").textContent = !pend.length ? `Tudo certo: ${plural(todos.length, "pedido pronto", "pedidos prontos")} para imprimir. 🎉`
+    : !nOk ? `${pend.length === 1 ? "O pedido precisa" : `Os ${pend.length} pedidos precisam`} de atenção antes de imprimir.`
+    : `${plural(nOk, "pedido pronto", "pedidos prontos")} · ${pend.length} ${pend.length === 1 ? "precisa" : "precisam"} de atenção. Os prontos já podem ser impressos.`;
+  filtros($("#filtro-conf"), S.filtroConf, [["todos", `Todos (${todos.length})`, todos.length], ["pend", `Atenção (${pend.length})`, pend.length], ["ok", `Prontos (${todos.length - pend.length})`, todos.length - pend.length]], (v) => { S.filtroConf = v; renderConferir(); });
   const itens = todos.filter((i) => S.filtroConf === "todos" || (S.filtroConf === "ok") === !!i.pronto);
   const usaDemo = todos.some((i) => i.gabarito && i.gabarito.status === "demonstracao");
   $("#aviso-demo").hidden = !usaDemo;
@@ -361,6 +368,7 @@ function renderConferir() {
         ${precisaFormato ? `<div class="linha"><span>Formato combinado com o cliente:</span><span class="escolha">
           <button data-formato="redondo" class="${i.formato === "redondo" ? "sel" : ""}">● Redondo</button><button data-formato="quadrado" class="${i.formato === "quadrado" ? "sel" : ""}">■ Quadrado</button></span></div>` : ""}
         ${i.pendencias.length ? `<ul>${i.pendencias.filter((t) => !(precisaFormato && t.startsWith("Escolha o formato"))).map((t) => `<li>${esc(traduzPendencia(t))}</li>`).join("")}</ul>` : ""}
+        ${i.pendencias.some((t) => t.startsWith("Sem gabarito") || t.startsWith("O arquivo de corte")) ? `<div class="linha"><button class="mini primario" data-ir-moldes>${i.pendencias.some((t) => t.startsWith("Sem gabarito")) ? "Cadastrar molde" : "Conferir o PLT do molde"}</button></div>` : ""}
         ${abrirEdicao ? `<div class="editar-item">
           ${desconhecida ? `<p><b>Não reconheci "${esc(i.variacao || i.sku)}".</b> Confirme o produto:</p>` : ""}
           <div class="campos">
@@ -381,7 +389,7 @@ function renderConferir() {
         ${desconhecida ? "" : `<button class="link" data-editar>${abrirEdicao ? "fechar" : "editar"}</button>`}
       </div>
     </div>`;
-  }).join("") : `<div class="vazio">Nada por aqui.</div>`;
+  }).join("") : `<div class="vazio">Nenhum pedido neste filtro.</div>`;
   $$(".conf-cartao", el).forEach((card) => {
     const id = card.dataset.id;
     const salvar = async (dados) => { const l = await tenta(() => api(`/api/lotes/${S.lote.id}/itens/${id}`, { method: "PATCH", json: dados })); if (l) setLote(l); };
@@ -405,6 +413,7 @@ function renderConferir() {
       if (l) { setLote(l); aviso("✓ Produto confirmado."); }
     });
     const aj = $("[data-ajustar]", card); if (aj) aj.addEventListener("click", () => abrirEditor(id));
+    const im = $("[data-ir-moldes]", card); if (im) im.addEventListener("click", () => abrirAba("gabaritos"));
   });
 }
 $("#lote-completar").addEventListener("change", async (e) => { const l = await tenta(() => api(`/api/lotes/${S.lote.id}`, { method: "PATCH", json: { completar_folha: e.target.checked } })); if (l) setLote(l); });

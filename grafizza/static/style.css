@@ -194,3 +194,4 @@ small { color: var(--suave); }
 .conferir-plt { margin-top: 16px; background: #fff; }
 .leg-exemplos { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 4px; }
 .leg-amostra { display: inline-block; border: 1.5px dashed #c026d3; border-radius: 4px; padding: 6px 12px; font: 700 13px Helvetica, Arial, sans-serif; color: #000; background: #fff; align-self: flex-start; }
+.filtros[hidden] { display: none; }
