@@ -1,0 +1,84 @@
+"""Atualização automática: aplica a versão nova sem tocar em dados/.venv e nunca impede o programa de abrir."""
+import io
+import json
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from grafizza import atualizador as A
+
+
+def _zip_github(arquivos: dict, topo="dono-grafizza-abc1234") -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for nome, conteudo in arquivos.items():
+            z.writestr(f"{topo}/{nome}", conteudo)
+    return buf.getvalue()
+
+
+@pytest.fixture()
+def instalacao(tmp_path, monkeypatch):
+    raiz = tmp_path / "Grafizza"
+    (raiz / "grafizza").mkdir(parents=True)
+    (raiz / "grafizza" / "__init__.py").write_text("v1")
+    (raiz / "grafizza" / "antigo.py").write_text("removido na v2")
+    (raiz / "requirements.txt").write_text("flask\n")
+    (raiz / "dados" / "lotes").mkdir(parents=True)
+    (raiz / "dados" / "lotes" / "meu_lote.json").write_text("{}")
+    (raiz / ".venv").mkdir()
+    (raiz / ".venv" / "x").write_text("ambiente")
+    (raiz / "atualizacao.json").write_text(json.dumps({"repositorio": "dono/grafizza", "ramo": "main"}))
+    monkeypatch.setattr(A, "RAIZ", raiz)
+    monkeypatch.setattr(A, "ARQ_CONFIG", raiz / "atualizacao.json")
+    monkeypatch.setattr(A, "ARQ_VERSAO", raiz / "VERSAO_INSTALADA.txt")
+    monkeypatch.setenv("GRAFIZZA_DADOS", str(raiz / "dados"))
+    return raiz
+
+
+V2 = {"grafizza/__init__.py": "v2", "grafizza/novo.py": "novo", "requirements.txt": "flask\nnovo-pacote\n",
+      "dados/lotes/meu_lote.json": "NAO DEVE SOBRESCREVER", ".venv/x": "NAO DEVE SOBRESCREVER"}
+
+
+def test_aplica_versao_nova_preservando_dados(instalacao, monkeypatch):
+    pip = []
+    monkeypatch.setattr(A, "ultima_versao", lambda cfg: {"id": "abc1234", "data": "2026-12-17T10:00:00Z",
+                                                          "mensagem": "Extras por padrão"})
+    monkeypatch.setattr(A, "baixar_pacote", lambda cfg, vid: _zip_github(V2))
+    monkeypatch.setattr(A, "instalar_componentes", lambda: pip.append(1) or True)
+    r = A.verificar_e_atualizar()
+    assert r["atualizado"] is True
+    raiz = instalacao
+    assert (raiz / "grafizza" / "__init__.py").read_text() == "v2"
+    assert (raiz / "grafizza" / "novo.py").exists()
+    assert not (raiz / "grafizza" / "antigo.py").exists()
+    assert (raiz / "dados" / "lotes" / "meu_lote.json").read_text() == "{}"
+    assert (raiz / ".venv" / "x").read_text() == "ambiente"
+    assert pip == [1]                                   # requirements mudou -> instala componentes
+    assert A.versao_instalada() == "abc1234"
+    assert A.info_versao()["mensagem"] == "Extras por padrão"
+    # segunda abertura: nada a fazer
+    r = A.verificar_e_atualizar()
+    assert r["atualizado"] is False and r["motivo"] == "já está na versão mais recente"
+
+
+def test_sem_internet_abre_versao_atual(instalacao, monkeypatch):
+    def falha(cfg):
+        raise OSError("sem conexão")
+    monkeypatch.setattr(A, "ultima_versao", falha)
+    r = A.verificar_e_atualizar()
+    assert r["atualizado"] is False and "sem acesso" in r["motivo"]
+    assert (instalacao / "grafizza" / "__init__.py").read_text() == "v1"
+
+
+def test_pacote_invalido_nao_estraga_instalacao(instalacao, monkeypatch):
+    monkeypatch.setattr(A, "ultima_versao", lambda cfg: {"id": "zzz", "data": "", "mensagem": ""})
+    monkeypatch.setattr(A, "baixar_pacote", lambda cfg, vid: _zip_github({"outra-coisa.txt": "x"}))
+    r = A.verificar_e_atualizar()
+    assert r["atualizado"] is False and "falha" in r["motivo"]
+    assert (instalacao / "grafizza" / "antigo.py").exists() and A.versao_instalada() == ""
+
+
+def test_sem_repositorio_configurado(instalacao):
+    (instalacao / "atualizacao.json").write_text(json.dumps({"repositorio": ""}))
+    assert A.verificar_e_atualizar()["motivo"] == "atualização automática não configurada"

@@ -1,0 +1,356 @@
+"""Lotes de produção: itens, pendências, plano de folhas e geração em lote."""
+import csv
+import datetime as _dt
+import re
+import threading
+import uuid
+from pathlib import Path
+
+from . import artes, config, store
+from . import gabaritos as gab
+from . import paginacao, pdfgen, skus
+from .importacao import extrair_itens
+
+
+def _arq(lid) -> Path:
+    return config.sub("lotes") / f"{lid}.json"
+
+
+def listar() -> list:
+    out = []
+    for p in sorted(config.sub("lotes").glob("*.json"), reverse=True):
+        l = store.ler_json(p)
+        if l:
+            out.append({"id": l["id"], "nome": l["nome"], "criado": l["criado"], "itens": len(l["itens"]),
+                        "geracoes": len(l.get("geracoes", []))})
+    return out
+
+
+def carregar(lid):
+    return store.ler_json(_arq(lid))
+
+
+def salvar(lote):
+    store.gravar_json(_arq(lote["id"]), lote)
+    return lote
+
+
+def excluir(lid):
+    _arq(lid).unlink(missing_ok=True)
+
+
+def completar_padrao() -> bool:
+    """Extras por padrão: novos lotes já saem autorizados a completar a última folha (configurável)."""
+    return bool(store.carregar_config().get("completar_folha_padrao", True))
+
+
+def criar(itens, nome=None, origem=None, mapeamento=None) -> dict:
+    agora = _dt.datetime.now()
+    lote = {
+        "id": agora.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:4],
+        "nome": nome or f"Lote {agora:%d/%m/%Y %H:%M}",
+        "criado": agora.isoformat(timespec="seconds"),
+        "arquivo_origem": origem,
+        "mapeamento": mapeamento,
+        "completar_folha": completar_padrao(),
+        "pasta_artes": None,
+        "itens": [],
+        "geracoes": [],
+    }
+    regras, cat = skus.listar(), skus.catalogo()
+    for it in itens:
+        it.setdefault("arte", {"status": "ausente", "caminho": None, "candidatos": [], "origem": None})
+        it.setdefault("completar_folha", None)
+        it.setdefault("gabarito_id", None)
+        skus.resolver_item(it, regras, cat)
+        lote["itens"].append(it)
+    return salvar(lote)
+
+
+def importar_arquivo(caminho, mapeamento, linha_cabecalho=None, nome=None) -> dict:
+    itens = extrair_itens(caminho, mapeamento, linha_cabecalho)
+    if not itens:
+        raise ValueError("Nenhum item encontrado no arquivo com o mapeamento escolhido.")
+    store.atualizar_config(mapeamento_colunas=mapeamento)
+    return criar(itens, nome=nome, origem=Path(caminho).name, mapeamento=mapeamento)
+
+
+def item(lote, iid):
+    for it in lote["itens"]:
+        if it["id"] == iid:
+            return it
+    raise KeyError(iid)
+
+
+def reaplicar_skus(lote):
+    regras, cat = skus.listar(), skus.catalogo()
+    for it in lote["itens"]:
+        skus.resolver_item(it, regras, cat)
+    return lote
+
+
+def completar_autorizado(lote, it) -> bool:
+    if it.get("completar_folha") is not None:
+        return bool(it["completar_folha"])
+    return bool(lote.get("completar_folha"))
+
+
+def analisar_item(lote, it, todos_gab=None) -> dict:
+    """Pendências, gabarito escolhido e plano de folhas do item."""
+    todos_gab = gab.listar() if todos_gab is None else todos_gab
+    pend = []
+    if it.get("regra_status") == "desconhecida":
+        pend.append("Variação desconhecida: confirme tamanho, adesivos por kit e formato.")
+    if not it.get("tamanho_mm"):
+        pend.append("Tamanho não definido.")
+    if it.get("formato") not in skus.FORMATOS:
+        pend.append("Escolha o formato (redondo ou quadrado).")
+    if not it.get("unidades") or it["unidades"] <= 0:
+        pend.append("Unidades a produzir não definidas.")
+    arte = it.get("arte") or {}
+    st = arte.get("status")
+    if st == "ausente" or not st:
+        pend.append("Arte ausente.")
+    elif st == "sugerida":
+        pend.append("Arte sugerida: confirme a associação.")
+    elif st == "ambigua":
+        pend.append(f"Arte ambígua: {len(arte.get('candidatos', []))} candidatas — escolha uma.")
+    elif st == "confirmada" and not (arte.get("caminho") and Path(arte["caminho"]).exists()):
+        pend.append("Arquivo da arte não encontrado no computador.")
+    g = paginacao.escolher_gabarito(it, todos_gab)
+    plano = None
+    if it.get("formato") in skus.FORMATOS and it.get("tamanho_mm"):
+        if g is None:
+            pend.append(f"Sem gabarito cadastrado para {it['tamanho_mm']:g} mm {it['formato']}.")
+        elif it.get("unidades"):
+            plano = paginacao.planejar(it["unidades"], g, todos_gab, completar_autorizado(lote, it))
+            if plano["status"] != "ok":
+                pend.append(plano["motivo"])
+    avisos = []
+    if g is not None and g.get("status") == "demonstracao":
+        avisos.append("Gabarito de DEMONSTRAÇÃO (não validado para produção).")
+    elif g is not None and g.get("status") == "em_validacao":
+        avisos.append("Gabarito ainda em validação.")
+    if g is not None and st == "confirmada" and arte.get("caminho") and Path(arte["caminho"]).exists():
+        try:
+            info = artes.abrir_info(arte["caminho"])
+            geo = pdfgen.geometria_arte(g, pdfgen.ajuste_padrao(it), info)
+            if geo["dpi"] < 300:
+                avisos.append(f"Resolução efetiva da arte ≈ {geo['dpi']:.0f} dpi (abaixo de 300).")
+        except Exception as e:  # noqa: BLE001
+            pend.append(f"Arte ilegível: {e}")
+    return {"pendencias": pend, "avisos": avisos, "pronto": not pend,
+            "gabarito": {"id": g["id"], "nome": g["nome"], "plt": g.get("plt"), "status": g.get("status")}
+            if g else None,
+            "gabaritos_opcoes": [{"id": x["id"], "nome": x["nome"]} for x in
+                                 paginacao.gabaritos_cheios(it["formato"], it["tamanho_mm"], todos_gab)]
+            if it.get("formato") in skus.FORMATOS and it.get("tamanho_mm") else [],
+            "plano": plano}
+
+
+def analisar(lote) -> dict:
+    todos = gab.listar()
+    out = dict(lote)
+    out["itens"] = []
+    por_pedido = {}
+    for it in lote["itens"]:
+        por_pedido[it["pedido"]] = por_pedido.get(it["pedido"], 0) + 1
+    prontos = 0
+    for it in lote["itens"]:
+        a = analisar_item(lote, it, todos)
+        prontos += a["pronto"]
+        out["itens"].append({**it, **a, "itens_no_pedido": por_pedido[it["pedido"]]})
+    out["resumo"] = {"itens": len(lote["itens"]), "prontos": prontos, "pendentes": len(lote["itens"]) - prontos}
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Geração
+# ---------------------------------------------------------------------------
+
+def _limpar(txt) -> str:
+    return re.sub(r"[^A-Za-z0-9._-]+", "-", str(txt or "")).strip("-")[:60] or "x"
+
+
+def nome_pdf(it, plano, usados: set) -> str:
+    chave = it.get("sku") or it.get("ident") or f"item{it.get('linha', '')}"
+    g0 = plano["folhas"][0]
+    gabs = []
+    for f in plano["folhas"]:
+        if f["gabarito_id"] not in gabs:
+            gabs.append(f["gabarito_id"])
+    base = f"PED-{_limpar(it['pedido'])}_{_limpar(chave)}_{_limpar(g0['gabarito_id'])}"
+    if len(gabs) > 1:
+        base += f"+{len(gabs) - 1}parcial"
+    nome, k = base + ".pdf", 2
+    while nome.lower() in usados:
+        nome = f"{base}_{k}.pdf"
+        k += 1
+    usados.add(nome.lower())
+    return nome
+
+
+TAREFAS = {}
+
+
+def gerar(lote_id, item_ids=None, progresso=None) -> dict:
+    """Gera os PDFs dos itens prontos numa pasta nova (resultados anteriores são preservados)."""
+    lote = carregar(lote_id)
+    todos = gab.listar()
+    gabs = {g["id"]: g for g in todos}
+    selecionados = [it for it in lote["itens"] if item_ids is None or it["id"] in item_ids]
+    prontos = []
+    ignorados = []
+    for it in selecionados:
+        a = analisar_item(lote, it, todos)
+        (prontos if a["pronto"] else ignorados).append((it, a))
+    agora = _dt.datetime.now()
+    pasta = config.pasta_saida() / _limpar(lote["nome"]) / agora.strftime("%Y%m%d-%H%M%S")
+    k = 2
+    while pasta.exists():
+        pasta = pasta.with_name(agora.strftime("%Y%m%d-%H%M%S") + f"-{k}")
+        k += 1
+    pasta.mkdir(parents=True)
+    usados, linhas, erros = set(), [], []
+    total = len(prontos)
+    for n, (it, a) in enumerate(prontos, start=1):
+        if progresso:
+            progresso(n - 1, total, f"Pedido {it['pedido']} — {it.get('sku', '')}")
+        plano = a["plano"]
+        nome = nome_pdf(it, plano, usados)
+        try:
+            r = pdfgen.gerar_pdf_item(it, plano, gabs, pasta / nome)
+        except Exception as e:  # noqa: BLE001
+            erros.append({"pedido": it["pedido"], "sku": it.get("sku"), "erro": str(e)})
+            continue
+        for s in paginacao.segmentos(plano):
+            linhas.append({
+                "gabarito": s["gabarito"], "gabarito_id": s["gabarito_id"], "plt": s["plt"],
+                "status_gabarito": s["status"], "pdf": nome, "pedido": it["pedido"], "sku": it.get("sku", ""),
+                "item": it.get("ident", ""), "variacao": it.get("variacao", ""),
+                "kits": it.get("kits"), "qtd_pedida": plano["pedidas"], "qtd_impressa": plano["impressas"],
+                "extras": plano["extras"], "folhas_total": plano["n_folhas"],
+                "paginas": f"{s['de']}" if s["de"] == s["ate"] else f"{s['de']}-{s['ate']}",
+                "folhas_neste_plt": s["folhas"], "unidades_neste_plt": s["unidades"],
+                "varios_plts": len(paginacao.segmentos(plano)) > 1, "dpi": r["dpi_efetivo"],
+            })
+    if progresso:
+        progresso(total, total, "Gravando lista de produção")
+    linhas.sort(key=lambda l: (l["gabarito"], l["plt"], l["pedido"], l["pdf"]))
+    _lista_csv(pasta / "lista_producao.csv", linhas)
+    _lista_xlsx(pasta / "lista_producao.xlsx", linhas, lote)
+    _lista_pdf(pasta / "lista_producao.pdf", linhas, lote, ignorados)
+    resultado = {
+        "pasta": str(pasta), "data": agora.isoformat(timespec="seconds"), "gerados": len(prontos) - len(erros),
+        "erros": erros, "linhas": linhas,
+        "pendentes": [{"pedido": it["pedido"], "sku": it.get("sku"), "pendencias": a["pendencias"]}
+                      for it, a in ignorados],
+    }
+    store.gravar_json(pasta / "resumo.json", resultado)
+    lote = carregar(lote_id)  # recarrega (pode ter mudado durante a geração)
+    lote.setdefault("geracoes", []).append({k: resultado[k] for k in ("pasta", "data", "gerados")})
+    salvar(lote)
+    return resultado
+
+
+def gerar_em_segundo_plano(lote_id, item_ids=None) -> str:
+    tid = uuid.uuid4().hex[:10]
+    TAREFAS[tid] = {"status": "rodando", "feito": 0, "total": 0, "msg": "Iniciando", "resultado": None}
+
+    def prog(feito, total, msg):
+        TAREFAS[tid].update(feito=feito, total=total, msg=msg)
+
+    def run():
+        try:
+            r = gerar(lote_id, item_ids, prog)
+            TAREFAS[tid].update(status="concluido", resultado=r, msg="Concluído")
+        except Exception as e:  # noqa: BLE001
+            TAREFAS[tid].update(status="erro", msg=str(e))
+
+    threading.Thread(target=run, daemon=True).start()
+    return tid
+
+
+CAB_LISTA = [("gabarito", "Gabarito"), ("plt", "PLT a selecionar no U Disk"), ("pdf", "PDF"),
+             ("paginas", "Páginas do PDF"), ("folhas_neste_plt", "Folhas neste PLT"), ("pedido", "Pedido"),
+             ("sku", "SKU"), ("item", "Item"), ("qtd_pedida", "Qtd. pedida"), ("qtd_impressa", "Qtd. impressa"),
+             ("extras", "Extras"), ("folhas_total", "Folhas (total do PDF)"),
+             ("status_gabarito", "Status do gabarito")]
+
+
+def _lista_csv(caminho, linhas):
+    with open(caminho, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.writer(f, delimiter=";")
+        w.writerow([c[1] for c in CAB_LISTA])
+        for l in linhas:
+            w.writerow([l[c[0]] for c in CAB_LISTA])
+
+
+def _lista_xlsx(caminho, linhas, lote):
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Produção"
+    ws.append([f"Lista de produção — {lote['nome']}"])
+    ws["A1"].font = Font(bold=True, size=13)
+    atual = None
+    for l in linhas:
+        if (l["gabarito"], l["plt"]) != atual:
+            atual = (l["gabarito"], l["plt"])
+            ws.append([])
+            tot = sum(x["folhas_neste_plt"] for x in linhas if x["gabarito"] == l["gabarito"] and x["plt"] == l["plt"])
+            ws.append([f"GABARITO: {l['gabarito']}   |   PLT: {l['plt']}   |   {tot} folha(s)"])
+            ws.cell(ws.max_row, 1).font = Font(bold=True)
+            ws.cell(ws.max_row, 1).fill = PatternFill("solid", fgColor="FFE08A")
+            ws.append([c[1] for c in CAB_LISTA])
+            for cell in ws[ws.max_row]:
+                cell.font = Font(bold=True)
+        row = []
+        for c in CAB_LISTA:
+            v = l[c[0]]
+            row.append(str(v) if c[0] in ("pedido", "sku", "item", "paginas") else v)
+        ws.append(row)
+    for col, larg in zip("ABCDEFGHIJKLM", (30, 26, 46, 10, 10, 18, 16, 12, 10, 10, 8, 10, 14)):
+        ws.column_dimensions[col].width = larg
+    wb.save(caminho)
+
+
+def _lista_pdf(caminho, linhas, lote, ignorados):
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+    est = getSampleStyleSheet()
+    doc = SimpleDocTemplate(str(caminho), pagesize=landscape(A4), leftMargin=24, rightMargin=24,
+                            topMargin=24, bottomMargin=24)
+    el = [Paragraph(f"Lista de produção — {lote['nome']}", est["Title"]),
+          Paragraph("Imprimir a 100% (tamanho real) com as configurações do gabarito validado. "
+                    "Na CamPro, selecionar no U Disk o PLT indicado para cada grupo.", est["Normal"])]
+    grupos = {}
+    for l in linhas:
+        grupos.setdefault((l["gabarito"], l["plt"]), []).append(l)
+    for (gnome, plt), ls in grupos.items():
+        tot = sum(x["folhas_neste_plt"] for x in ls)
+        el += [Spacer(1, 10), Paragraph(f"<b>GABARITO:</b> {gnome} &nbsp; | &nbsp; <b>PLT:</b> {plt} "
+                                        f"&nbsp; | &nbsp; {tot} folha(s)", est["Heading3"])]
+        dados = [["PDF", "Págs.", "Folhas", "Pedido", "SKU", "Pedida", "Impressa", "Extras"]]
+        for l in ls:
+            pdf_txt = l["pdf"] + (" *" if l["varios_plts"] else "")
+            dados.append([pdf_txt, l["paginas"], l["folhas_neste_plt"], l["pedido"], l["sku"],
+                          pdfgen.fmt_int(l["qtd_pedida"]), pdfgen.fmt_int(l["qtd_impressa"]), l["extras"]])
+        t = Table(dados, repeatRows=1, colWidths=[290, 45, 45, 110, 100, 55, 55, 45])
+        t.setStyle(TableStyle([("FONT", (0, 0), (-1, 0), "Helvetica-Bold", 8),
+                               ("FONT", (0, 1), (-1, -1), "Helvetica", 8),
+                               ("GRID", (0, 0), (-1, -1), 0.3, colors.grey),
+                               ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#FFE08A"))]))
+        el.append(t)
+    if any(l["varios_plts"] for l in linhas):
+        el += [Spacer(1, 6), Paragraph("* PDF com páginas em mais de um PLT: siga a coluna Págs. de cada grupo.",
+                                       est["Italic"])]
+    if ignorados:
+        el += [Spacer(1, 12), Paragraph("Itens pendentes (não gerados)", est["Heading3"])]
+        for it, a in ignorados:
+            el.append(Paragraph(f"Pedido {it['pedido']} — {it.get('sku', '')}: " + "; ".join(a["pendencias"]),
+                                est["Normal"]))
+    doc.build(el)

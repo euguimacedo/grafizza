@@ -1,0 +1,328 @@
+"""Testes de aceitação pedidos pelo cliente (casos 1 a 8)."""
+from pathlib import Path
+
+import pytest
+from pypdf import PdfReader
+
+from conftest import confirmar_arte, fazer_imagem, item
+from pdfinspect import (MM, filtro, colocacoes_imagens, estrutura_sem_texto, imagens_xobject, renderizar,
+                        tamanho_pagina_mm)
+
+
+def _gabs():
+    from grafizza import gabaritos
+    return {g["id"]: g for g in gabaritos.listar()}
+
+
+def _parcial(capacidade, status="demonstracao", plt="DEMO_4X4_Q20.PLT"):
+    """Cadastra um gabarito parcial: mesmas coordenadas das primeiras N posições do cheio."""
+    from grafizza import gabaritos
+    cheio = gabaritos.carregar(gabaritos.ID_DEMO)
+    g = dict(cheio)
+    g.update(id=f"demo-parcial-{capacidade}", nome=f"DEMO SRA3 4×4 quadrado {capacidade} (parcial)",
+             tipo="parcial", status=status, plt=plt, posicoes=cheio["posicoes"][:capacidade], base_pdf=None)
+    return gabaritos.salvar(g, base_pdf_origem=gabaritos.caminho_base(cheio))
+
+
+# 1 -------------------------------------------------------------------------
+def test_dois_pedidos_4x4_mesmo_gabarito_marcas_e_posicoes_identicas(dados):
+    from grafizza import lote as L
+    a1 = fazer_imagem(dados / "artes" / "111111.png", cor=(255, 0, 0))
+    a2 = fazer_imagem(dados / "artes" / "222222.jpg", cor=(0, 0, 255))
+    i1, i2 = item("111111", kits=14), item("222222", kits=14)  # 14 × 50 = 700 = 10 folhas de 70
+    confirmar_arte(i1, a1)
+    confirmar_arte(i2, a2)
+    lote = L.criar([i1, i2], nome="teste1")
+    r = L.gerar(lote["id"])
+    assert r["gerados"] == 2 and not r["erros"]
+    pdfs = sorted(Path(r["pasta"]).glob("PED-*.pdf"))
+    assert [p.name.split("_")[0] for p in pdfs] == ["PED-111111", "PED-222222"]
+    p1, p2 = (PdfReader(str(p)) for p in pdfs)
+    assert len(p1.pages) == len(p2.pages) == 10
+    for pg1, pg2 in zip(p1.pages, p2.pages):
+        c1, c2 = colocacoes_imagens(pg1), colocacoes_imagens(pg2)
+        assert len(c1) == len(c2) == 70
+        assert [c[1:] for c in c1] == [c[1:] for c in c2]          # mesmas posições e tamanhos
+        assert estrutura_sem_texto(pg1) == estrutura_sem_texto(pg2)  # mesmas marcas, formas e ordem
+    # os centros desenhados são exatamente os cadastrados no gabarito
+    g = _gabs()["demo-sra3-4x4-quadrado-70"]
+    H = g["pagina"]["altura_mm"]
+    esperados = [(p["x"], round(H - p["y"], 3)) for p in g["posicoes"]]
+    obtidos = [(c[1], c[2]) for c in colocacoes_imagens(p1.pages[0])]
+    for (ex, ey), (ox, oy) in zip(esperados, obtidos):
+        assert abs(ex - ox) < 0.01 and abs(ey - oy) < 0.01
+    # cada PDF contém apenas a sua arte
+    assert len(imagens_xobject(pdfs[0])) == 1 and len(imagens_xobject(pdfs[1])) == 1
+    # marcas: pixels idênticos nos cantos da folha renderizada
+    r1, r2 = renderizar(pdfs[0], 0, 4), renderizar(pdfs[1], 0, 4)
+    for caixa in ((0, 0, 40, 40), (r1.width - 40, 0, r1.width, 40), (0, r1.height - 40, 40, r1.height),
+                  (r1.width - 40, r1.height - 40, r1.width, r1.height)):  # 10 × 10 mm em cada canto
+        assert r1.crop(caixa).tobytes() == r2.crop(caixa).tobytes()
+        assert r1.crop(caixa).convert("L").getextrema()[0] < 50  # a marca preta está lá
+
+
+# 2 -------------------------------------------------------------------------
+def test_dois_kits_de_50_resultam_em_100_adesivos(dados):
+    from grafizza import lote as L
+    it = item("300001", sku="ADV40Q", kits=2)
+    lote = L.criar([it])
+    it = lote["itens"][0]
+    assert it["kits"] == 2 and it["unidades_kit"] == 50 and it["unidades"] == 100
+    a = L.analisar_item(lote, it)
+    assert a["plano"]["status"] == "pendente"  # 100 = 70 + 30, sem parcial e sem autorização
+    lote["completar_folha"] = True
+    a = L.analisar_item(lote, it)
+    assert (a["plano"]["n_folhas"], a["plano"]["impressas"], a["plano"]["extras"]) == (2, 140, 40)
+
+
+def test_formato_na_variacao_e_variacao_desconhecida(dados):
+    from grafizza import lote as L
+    lote = L.criar([item("1", sku="ADV40", variacao="Redondo"), item("2", sku="NOVO", variacao="4x4 cm Quadrado 25 un")])
+    a, b = lote["itens"]
+    assert a["formato"] == "redondo" and a["regra_status"] == "ok"
+    assert b["regra_status"] == "desconhecida"
+    assert b["sugestao_variacao"] == {"tamanho_mm": 40, "formato": "quadrado", "unidades_kit": 25}
+    assert any("Variação desconhecida" in p for p in L.analisar_item(lote, b)["pendencias"])
+
+
+# 3 -------------------------------------------------------------------------
+def test_pedido_com_dois_itens_cada_um_com_sua_arte(dados):
+    from grafizza import artes
+    from grafizza import lote as L
+    pasta = dados / "chat"
+    fa = fazer_imagem(pasta / "400001_ADV40Q.png", cor=(255, 0, 0))
+    fb = fazer_imagem(pasta / "400001_ADV40Q100.jpg", cor=(0, 160, 0))
+    i1 = item("400001", sku="ADV40Q", kits=7)        # 350 = 5 folhas
+    i2 = item("400001", sku="ADV40Q100", kits=7)     # 700 = 10 folhas
+    lote = L.criar([i1, i2])
+    artes.associar(lote["itens"], pasta)
+    x1, x2 = lote["itens"]
+    # vários itens no pedido: fica pendente até o operador confirmar
+    assert x1["arte"]["status"] == "sugerida" and x1["arte"]["caminho"] == fa
+    assert x2["arte"]["status"] == "sugerida" and x2["arte"]["caminho"] == fb
+    assert not L.analisar_item(lote, x1)["pronto"]
+    for x in (x1, x2):
+        x["arte"]["status"] = "confirmada"
+    L.salvar(lote)
+    r = L.gerar(lote["id"])
+    assert r["gerados"] == 2
+    pdfs = {p.name: p for p in Path(r["pasta"]).glob("PED-*.pdf")}
+    pa = next(p for n, p in pdfs.items() if "_ADV40Q_" in n)
+    pb = next(p for n, p in pdfs.items() if "_ADV40Q100_" in n)
+    ia, ib = imagens_xobject(pa), imagens_xobject(pb)
+    assert len(ia) == 1 and len(ib) == 1
+    assert filtro(ia[0]) == ["/FlateDecode"]      # PNG
+    assert filtro(ib[0]) == ["/DCTDecode"]        # JPEG
+    # cor no centro de um adesivo: vermelho num, verde no outro
+    ra, rb = renderizar(pa, 0, 4), renderizar(pb, 0, 4)
+    g = _gabs()["demo-sra3-4x4-quadrado-70"]
+    px, py = int(g["posicoes"][0]["x"] * 4), int(g["posicoes"][0]["y"] * 4)
+    assert ra.getpixel((px, py))[0] > 200 and ra.getpixel((px, py))[1] < 60
+    assert rb.getpixel((px, py))[1] > 120 and rb.getpixel((px, py))[0] < 60
+
+
+# 4 -------------------------------------------------------------------------
+def test_mil_unidades_gabarito_70_com_autorizacao_50_extras(dados):
+    from grafizza import lote as L
+    a = fazer_imagem(dados / "a.png")
+    it = item("500001", sku="ADV40Q100", kits=10)  # 10 × 100 = 1.000
+    confirmar_arte(it, a)
+    lote = L.criar([it])
+    x = lote["itens"][0]
+    assert x["unidades"] == 1000
+    sem = L.analisar_item(lote, x)
+    assert sem["plano"]["status"] == "pendente" and "sobram 20" in sem["plano"]["motivo"]
+    x["completar_folha"] = True  # autorizado para este pedido
+    L.salvar(lote)
+    an = L.analisar_item(lote, x)["plano"]
+    assert (an["n_folhas"], an["pedidas"], an["impressas"], an["extras"]) == (15, 1000, 1050, 50)
+    r = L.gerar(lote["id"])
+    pdf = next(Path(r["pasta"]).glob("PED-*.pdf"))
+    rd = PdfReader(str(pdf))
+    assert len(rd.pages) == 15
+    assert "PEDIDO 500001 | 40 × 40 mm | QUADRADO | 1.000 un. | FOLHA 01/15" in rd.pages[0].extract_text()
+    assert "FOLHA 15/15" in rd.pages[14].extract_text()
+    (ln,) = r["linhas"]
+    assert (ln["qtd_pedida"], ln["qtd_impressa"], ln["extras"], ln["folhas_total"], ln["plt"]) == \
+        (1000, 1050, 50, 15, "DEMO_4X4_Q70.PLT")
+
+
+def test_mil_unidades_exatas_com_gabarito_parcial_de_20(dados):
+    from grafizza import lote as L
+    _parcial(20)
+    a = fazer_imagem(dados / "a.png")
+    it = item("500002", sku="ADV40Q100", kits=10)
+    confirmar_arte(it, a)
+    lote = L.criar([it])
+    plano = L.analisar_item(lote, lote["itens"][0])["plano"]
+    assert (plano["n_folhas"], plano["impressas"], plano["extras"]) == (15, 1000, 0)
+    assert [f["plt"] for f in plano["folhas"]] == ["DEMO_4X4_Q70.PLT"] * 14 + ["DEMO_4X4_Q20.PLT"]
+    r = L.gerar(lote["id"])
+    # lista de produção: correspondência página -> PLT
+    segs = sorted((l["paginas"], l["plt"], l["folhas_neste_plt"]) for l in r["linhas"])
+    assert segs == [("1-14", "DEMO_4X4_Q70.PLT", 14), ("15", "DEMO_4X4_Q20.PLT", 1)]
+    pdf = next(Path(r["pasta"]).glob("PED-*.pdf"))
+    rd = PdfReader(str(pdf))
+    assert len(colocacoes_imagens(rd.pages[14])) == 20
+    # as 20 posições da folha parcial são as do gabarito parcial (sem recentralizar)
+    assert [c[1:3] for c in colocacoes_imagens(rd.pages[14])] == [c[1:3] for c in colocacoes_imagens(rd.pages[0])][:20]
+    assert [o.title for o in rd.outline][-1].startswith("Folha 15/15 — PLT DEMO_4X4_Q20.PLT")
+
+
+# 5 -------------------------------------------------------------------------
+def test_folha_parcial_sem_plt_cadastrado_fica_pendente_e_outros_saem(dados):
+    from grafizza import lote as L
+    _parcial(20, plt="")  # gabarito parcial sem PLT não conta
+    a = fazer_imagem(dados / "a.png")
+    i1 = item("600001", sku="ADV40Q", kits=3)   # 150 = 2×70 + 10 -> pendente
+    i2 = item("600002", sku="ADV40Q", kits=7)   # 350 = 5×70 -> ok
+    confirmar_arte(i1, a)
+    confirmar_arte(i2, a)
+    lote = L.criar([i1, i2])
+    an = L.analisar(lote)
+    assert an["resumo"] == {"itens": 2, "prontos": 1, "pendentes": 1}
+    pend = an["itens"][0]["pendencias"]
+    assert any("sobram 10" in p and "completar" in p and "+60 extras" in p for p in pend)
+    r = L.gerar(lote["id"])
+    assert r["gerados"] == 1 and r["pendentes"][0]["pedido"] == "600001"
+    assert (Path(r["pasta"]) / "lista_producao.pdf").exists()
+
+
+# 6 -------------------------------------------------------------------------
+def test_arte_ausente_e_ambigua_nao_bloqueiam_os_demais(dados):
+    from grafizza import artes
+    from grafizza import lote as L
+    pasta = dados / "chat"
+    fazer_imagem(pasta / "700001.png")                       # único -> confirmada automaticamente
+    fazer_imagem(pasta / "700002 frente.png")                # duas candidatas -> ambígua
+    fazer_imagem(pasta / "700002 verso.jpg")
+    fazer_imagem(pasta / "7000011.png")                      # não deve casar com 700001 (ID exato)
+    itens = [item("700001", kits=7), item("700002", kits=7), item("700003", kits=7)]
+    lote = L.criar(itens)
+    res = artes.associar(lote["itens"], pasta)
+    L.salvar(lote)
+    st = {x["pedido"]: x["arte"]["status"] for x in lote["itens"]}
+    assert st == {"700001": "confirmada", "700002": "ambigua", "700003": "ausente"}
+    assert res["confirmadas"] == 1 and res["ambiguas"] == 1 and res["ausentes"] == 1
+    assert len(lote["itens"][1]["arte"]["candidatos"]) == 2
+    r = L.gerar(lote["id"])
+    assert r["gerados"] == 1
+    assert {p["pedido"] for p in r["pendentes"]} == {"700002", "700003"}
+
+
+def test_regerar_preserva_resultados_anteriores(dados):
+    from grafizza import lote as L
+    it = item("710001", kits=7)
+    confirmar_arte(it, fazer_imagem(dados / "a.png"))
+    lote = L.criar([it])
+    r1, r2 = L.gerar(lote["id"]), L.gerar(lote["id"])
+    assert r1["pasta"] != r2["pasta"]
+    assert Path(r1["pasta"], "lista_producao.xlsx").exists() and Path(r2["pasta"], "lista_producao.xlsx").exists()
+    assert len(L.carregar(lote["id"])["geracoes"]) == 2
+
+
+# 7 -------------------------------------------------------------------------
+def test_pagina_sra3_exata_retrato_e_paisagem(dados):
+    from grafizza import gabaritos
+    from grafizza import lote as L
+    a = fazer_imagem(dados / "a.png")
+    # retrato (demo)
+    it = item("800001", kits=7)
+    confirmar_arte(it, a)
+    r = L.gerar(L.criar([it])["id"])
+    pg = PdfReader(str(next(Path(r["pasta"]).glob("PED-*.pdf")))).pages[0]
+    assert abs(float(pg.mediabox.width) - 320 * MM) < 0.01 and abs(float(pg.mediabox.height) - 450 * MM) < 0.01
+    assert tamanho_pagina_mm(pg) == (320.0, 450.0)
+    # paisagem cadastrada: 450 × 320
+    gabaritos.salvar({"id": "sra3-paisagem-30r", "nome": "SRA3 paisagem 3×3 redondo", "status": "em_validacao",
+                      "pagina": {"largura_mm": 450, "altura_mm": 320}, "origem": "inferior_esquerdo",
+                      "formato": "redondo", "corte_mm": {"largura": 30}, "plt": "P30R.PLT",
+                      "posicoes": gabaritos.grade(10, 7, 30, 30, 35, 35),
+                      "legenda": {"x": 225, "y": 8, "largura": 160, "altura": 5}})
+    it2 = item("800002", sku="X", variacao="3x3 cm redondo 70 un")
+    it2["arte"] = {"status": "confirmada", "caminho": a, "origem": "manual"}
+    lote2 = L.criar([it2])
+    lote2["itens"][0]["regra_status"] = "confirmada"
+    L.salvar(lote2)
+    r = L.gerar(lote2["id"])
+    pg = PdfReader(str(next(Path(r["pasta"]).glob("PED-*.pdf")))).pages[0]
+    assert tamanho_pagina_mm(pg) == (450.0, 320.0)
+    assert gabaritos.validar(gabaritos.carregar("sra3-paisagem-30r"))["erros"] == []
+
+
+# 8 -------------------------------------------------------------------------
+@pytest.mark.parametrize("formato", ["quadrado", "redondo"])
+def test_sangria_uniforme_1mm_centralizada(dados, formato):
+    """Renderiza a 10 px/mm e mede: fundo de sangria 42 mm, arte/corte 40 mm, mesmo centro."""
+    from grafizza import gabaritos, pdfgen
+    g = gabaritos.salvar({"id": f"t-{formato}", "nome": "teste", "pagina": {"largura_mm": 100, "altura_mm": 100},
+                          "origem": "superior_esquerdo", "formato": formato, "corte_mm": {"largura": 40},
+                          "plt": "T.PLT", "posicoes": [{"n": 1, "x": 50, "y": 50}]})
+    arte = fazer_imagem(dados / "vermelho.png", cor=(255, 0, 0), tamanho=(800, 800))
+    it = {"pedido": "1", "sku": "x", "unidades": 1,
+          "arte": {"caminho": arte}, "ajuste": {"modo": "cor", "cor": "#0000ff", "encaixe": "cobrir"}}
+    plano = {"folhas": [{"gabarito_id": g["id"], "gabarito": "t", "plt": "T.PLT", "capacidade": 1}]}
+    pdf = dados / "s.pdf"
+    pdfgen.gerar_pdf_item(it, plano, {g["id"]: g}, pdf)
+    img = renderizar(pdf, 0, 10)
+    px = img.load()
+
+    def bbox(pred):
+        xs, ys = [], []
+        for y in range(0, img.height):
+            for x in range(0, img.width):
+                if pred(px[x, y]):
+                    xs.append(x)
+                    ys.append(y)
+        return min(xs), min(ys), max(xs) + 1, max(ys) + 1
+
+    def eh_azul(p):
+        return p[2] > 180 and p[0] < 90
+
+    def eh_vermelho(p):
+        return p[0] > 180 and p[2] < 90
+
+    tudo = bbox(lambda p: eh_azul(p) or eh_vermelho(p))
+    verm = bbox(eh_vermelho)
+    for b, esperado in ((tudo, 420), (verm, 400)):
+        assert abs((b[2] - b[0]) - esperado) <= 3 and abs((b[3] - b[1]) - esperado) <= 3
+        assert abs((b[0] + b[2]) / 2 - 500) <= 1.5 and abs((b[1] + b[3]) / 2 - 500) <= 1.5
+    # anel de sangria uniforme: 1 mm (10 px) de azul em todas as direções
+    for ang in range(0, 360, 30):
+        import math
+        if formato == "redondo":
+            r = 205  # 20,5 mm do centro -> dentro da faixa de sangria
+            x, y = 500 + r * math.cos(math.radians(ang)), 500 + r * math.sin(math.radians(ang))
+        else:
+            x, y = (500 + 205, 500) if ang % 180 == 0 else (500, 500 + 205)
+        assert eh_azul(px[int(x), int(y)])
+    # o fundo de sangria não tem contorno: nenhuma linha preta
+    assert all(sum(px[x, 500]) > 60 for x in range(0, 1000))
+
+
+def test_gabarito_demo_valido_e_pdf_de_conferencia(dados):
+    from grafizza import gabaritos
+    g = gabaritos.carregar(gabaritos.ID_DEMO)
+    v = gabaritos.validar(g)
+    assert v["erros"] == [] and any("DEMONSTRAÇÃO" in a for a in v["avisos"])
+    assert gabaritos.capacidade(g) == 70 and g["pagina"]["orientacao"] == "retrato"
+    destino = dados / "conf.pdf"
+    gabaritos.pdf_conferencia(g, destino)
+    pg = PdfReader(str(destino)).pages[0]
+    assert tamanho_pagina_mm(pg) == (320.0, 450.0)
+    assert "CONFERÊNCIA" in pg.extract_text()
+
+
+def test_validacao_detecta_pdf_base_com_tamanho_errado_e_sobreposicao(dados, tmp_path):
+    from reportlab.pdfgen import canvas
+    from grafizza import gabaritos
+    a4 = tmp_path / "a4.pdf"
+    c = canvas.Canvas(str(a4), pagesize=(210 * MM, 297 * MM))
+    c.showPage()
+    c.save()
+    g = gabaritos.salvar({"nome": "errado", "pagina": {"largura_mm": 320, "altura_mm": 450}, "formato": "quadrado",
+                          "corte_mm": {"largura": 40}, "plt": "X.PLT",
+                          "posicoes": [{"n": 1, "x": 50, "y": 50}, {"n": 2, "x": 85, "y": 50}]}, base_pdf_origem=a4)
+    erros = gabaritos.validar(g)["erros"]
+    assert any("PDF-base tem 210.0 × 297.0 mm" in e for e in erros)
+    assert any("se sobrepõem" in e for e in erros)

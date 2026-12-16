@@ -1,0 +1,465 @@
+"""Servidor local (somente 127.0.0.1) que serve a tela do Grafizza."""
+import os
+import subprocess
+import sys
+import tempfile
+import uuid
+from pathlib import Path
+
+from flask import Flask, jsonify, request, send_file, abort, Response
+
+from . import NOME_APP, __version__, artes, config, importacao, paginacao, pdfgen, skus, store
+from . import gabaritos as gab
+from . import lote as L
+
+app = Flask(__name__, static_folder=str(Path(__file__).parent / "static"), static_url_path="/static")
+app.config["MAX_CONTENT_LENGTH"] = 512 * 1024 * 1024
+
+
+@app.errorhandler(ValueError)
+@app.errorhandler(KeyError)
+def _erro(e):
+    return jsonify({"erro": str(e).strip("'")}), 400
+
+
+@app.get("/")
+def index():
+    return send_file(Path(app.static_folder) / "index.html")
+
+
+@app.get("/api/ping")
+def ping():
+    from . import atualizador
+    return jsonify({"app": NOME_APP, "versao": __version__, "instalada": atualizador.info_versao()})
+
+
+@app.post("/api/atualizar")
+def atualizar():
+    """Procura versão nova; se houver, aplica e reinicia o programa (a tela recarrega sozinha)."""
+    from . import atualizador
+    r = atualizador.verificar_e_atualizar()
+    if r.get("atualizado"):
+        porta = request.host.split(":")[-1]
+        atualizador.reiniciar(["--porta", porta, "--sem-navegador", "--aguardar-porta"])
+        import threading
+        threading.Timer(0.8, lambda: os._exit(0)).start()
+    return jsonify(r)
+
+
+@app.post("/api/encerrar")
+def encerrar():
+    """Fecha o programa (o atalho roda sem janela preta, então o encerramento é pela tela)."""
+    import threading
+    threading.Timer(0.5, lambda: os._exit(0)).start()
+    return jsonify({"ok": True})
+
+
+@app.get("/favicon.ico")
+def favicon():
+    return send_file(Path(app.static_folder) / "grafizza.ico")
+
+
+@app.get("/api/estado")
+def estado():
+    return jsonify({"app": NOME_APP, "versao": __version__, "dados": str(config.pasta_dados()),
+                    "saida": str(config.pasta_saida()), "config": store.carregar_config(),
+                    "lotes": L.listar(), "gabaritos": gab.listar(), "skus": skus.listar()})
+
+
+# --------------------------------------------------------------------------- importação
+@app.post("/api/importar/previa")
+def importar_previa():
+    f = request.files.get("arquivo")
+    if f and f.filename:
+        ext = Path(f.filename).suffix.lower()
+        if ext not in (".xlsx", ".xlsm", ".csv", ".txt"):
+            raise ValueError("Envie um arquivo .xlsx ou .csv")
+        token = uuid.uuid4().hex[:12] + ext
+        destino = config.sub("cache") / f"import_{token}"
+        f.save(destino)
+        nome = f.filename
+    else:
+        token = request.form["token"]
+        destino = config.sub("cache") / f"import_{token}"
+        nome = request.form.get("nome_arquivo", "")
+    lc = request.form.get("linha_cabecalho")
+    pv = importacao.previa(destino, int(lc) if lc else None)
+    pv.update(token=token, nome_arquivo=nome)
+    return jsonify(pv)
+
+
+@app.post("/api/importar/confirmar")
+def importar_confirmar():
+    d = request.get_json()
+    destino = config.sub("cache") / f"import_{Path(d['token']).name}"
+    mapa = {k: v for k, v in (d.get("mapeamento") or {}).items() if v}
+    lote = L.importar_arquivo(destino, mapa, d.get("linha_cabecalho"), d.get("nome") or None)
+    lote["arquivo_origem"] = d.get("nome_arquivo") or lote["arquivo_origem"]
+    L.salvar(lote)
+    return jsonify(L.analisar(lote))
+
+
+# --------------------------------------------------------------------------- lotes
+@app.get("/api/lotes")
+def lotes():
+    return jsonify(L.listar())
+
+
+def _lote(lid):
+    lote = L.carregar(lid)
+    if not lote:
+        abort(404)
+    return lote
+
+
+@app.get("/api/lotes/<lid>")
+def lote_get(lid):
+    return jsonify(L.analisar(_lote(lid)))
+
+
+@app.delete("/api/lotes/<lid>")
+def lote_del(lid):
+    L.excluir(lid)
+    return jsonify({"ok": True})
+
+
+@app.patch("/api/lotes/<lid>")
+def lote_patch(lid):
+    lote = _lote(lid)
+    d = request.get_json()
+    for k in ("nome", "completar_folha", "pasta_artes"):
+        if k in d:
+            lote[k] = d[k]
+    L.salvar(lote)
+    return jsonify(L.analisar(lote))
+
+
+CAMPOS_ITEM = ("unidades", "unidades_manual", "tamanho_mm", "unidades_kit", "formato", "gabarito_id",
+               "completar_folha", "ajuste")
+
+
+@app.patch("/api/lotes/<lid>/itens/<iid>")
+def item_patch(lid, iid):
+    lote = _lote(lid)
+    it = L.item(lote, iid)
+    d = request.get_json()
+    for k in CAMPOS_ITEM:
+        if k in d:
+            it[k] = d[k]
+    if "unidades" in d:
+        it["unidades_manual"] = d["unidades"] not in (None, "")
+        it["unidades"] = int(d["unidades"]) if it["unidades_manual"] else None
+    if not it.get("unidades_manual") and it.get("unidades_kit"):
+        it["unidades"] = int(it["kits"]) * int(it["unidades_kit"])
+    L.salvar(lote)
+    return jsonify(L.analisar(lote))
+
+
+@app.post("/api/lotes/<lid>/itens/<iid>/confirmar-variacao")
+def confirmar_variacao(lid, iid):
+    lote = _lote(lid)
+    it = L.item(lote, iid)
+    d = request.get_json()
+    tam, uk, fmt = d.get("tamanho_mm"), d.get("unidades_kit"), d.get("formato")
+    if not tam or not uk:
+        raise ValueError("Informe tamanho e adesivos por kit.")
+    it.update(tamanho_mm=float(tam) if float(tam) % 1 else int(float(tam)), unidades_kit=int(uk),
+              formato=fmt if fmt in skus.FORMATOS else None, regra_status="confirmada")
+    if not it.get("unidades_manual"):
+        it["unidades"] = it["kits"] * it["unidades_kit"]
+    if d.get("salvar_regra"):
+        skus.adicionar_regra({"sku": it["sku"], "variacao": it.get("variacao", ""), "tamanho_mm": it["tamanho_mm"],
+                              "unidades_kit": it["unidades_kit"],
+                              "formato": d.get("formato_regra") or (fmt if fmt in skus.FORMATOS else "escolher")})
+    L.salvar(lote)
+    return jsonify(L.analisar(lote))
+
+
+@app.post("/api/lotes/<lid>/reaplicar-skus")
+def reaplicar(lid):
+    lote = L.reaplicar_skus(_lote(lid))
+    L.salvar(lote)
+    return jsonify(L.analisar(lote))
+
+
+# --------------------------------------------------------------------------- artes
+@app.post("/api/lotes/<lid>/associar-pasta")
+def associar_pasta(lid):
+    lote = _lote(lid)
+    pasta = (request.get_json() or {}).get("pasta") or lote.get("pasta_artes")
+    if not pasta:
+        raise ValueError("Escolha a pasta das artes.")
+    res = artes.associar(lote["itens"], pasta)
+    lote["pasta_artes"] = pasta
+    store.atualizar_config(ultima_pasta_artes=pasta)
+    L.salvar(lote)
+    out = L.analisar(lote)
+    out["associacao"] = res
+    return jsonify(out)
+
+
+@app.post("/api/lotes/<lid>/itens/<iid>/arte")
+def item_arte(lid, iid):
+    """Arte arrastada (upload) ou escolhida entre candidatas (JSON {caminho})."""
+    lote = _lote(lid)
+    it = L.item(lote, iid)
+    if request.files.get("arquivo"):
+        f = request.files["arquivo"]
+        caminho = artes.guardar_arrastada(f.filename, f.read())
+        origem = "arrastada"
+    else:
+        caminho = request.get_json()["caminho"]
+        if not Path(caminho).exists():
+            raise ValueError("Arquivo não encontrado.")
+        origem = "manual"
+    cands = (it.get("arte") or {}).get("candidatos") or []
+    it["arte"] = {"status": "confirmada", "caminho": caminho, "candidatos": cands, "origem": origem}
+    if not (it.get("ajuste") or {}).get("cor_definida"):
+        aj = pdfgen.ajuste_padrao(it)
+        aj["cor"] = artes.cor_da_borda(caminho)
+        it["ajuste"] = aj
+    L.salvar(lote)
+    return jsonify(L.analisar(lote))
+
+
+@app.post("/api/lotes/<lid>/aplicar-arte")
+def aplicar_arte(lid):
+    """Aplica intencionalmente a mesma arte (e ajuste) a vários itens."""
+    lote = _lote(lid)
+    d = request.get_json()
+    origem = L.item(lote, d["de_item"])
+    if (origem.get("arte") or {}).get("status") != "confirmada":
+        raise ValueError("O item de origem precisa ter a arte confirmada.")
+    for iid in d["itens"]:
+        it = L.item(lote, iid)
+        it["arte"] = {**origem["arte"], "origem": "aplicada"}
+        it["ajuste"] = dict(origem.get("ajuste") or {})
+    L.salvar(lote)
+    return jsonify(L.analisar(lote))
+
+
+@app.post("/api/lotes/<lid>/itens/<iid>/remover-arte")
+def remover_arte(lid, iid):
+    lote = _lote(lid)
+    it = L.item(lote, iid)
+    it["arte"] = {"status": "ausente", "caminho": None, "candidatos": (it.get("arte") or {}).get("candidatos", []),
+                  "origem": None}
+    if it["arte"]["candidatos"]:
+        it["arte"]["status"] = "ambigua"
+    L.salvar(lote)
+    return jsonify(L.analisar(lote))
+
+
+def _caminho_imagem():
+    c = request.args.get("caminho", "")
+    p = Path(c)
+    if p.suffix.lower() not in artes.EXTENSOES or not p.exists():
+        abort(404)
+    return p
+
+
+@app.get("/api/imagem")
+def imagem():
+    p = _caminho_imagem()
+    if request.args.get("original"):
+        return send_file(p)
+    return send_file(artes.miniatura(p, int(request.args.get("lado", 256))), mimetype="image/png")
+
+
+@app.get("/api/imagem/info")
+def imagem_info():
+    p = _caminho_imagem()
+    inf = artes.abrir_info(p)
+    inf["cor_borda"] = artes.cor_da_borda(p)
+    inf["tamanho_arquivo"] = p.stat().st_size
+    return jsonify(inf)
+
+
+@app.get("/api/lotes/<lid>/itens/<iid>/previa.png")
+def previa_folha(lid, iid):
+    lote = _lote(lid)
+    it = dict(L.item(lote, iid))
+    todos = gab.listar()
+    g = paginacao.escolher_gabarito(it, todos)
+    if g is None:
+        abort(404)
+    largura = int(request.args.get("largura", 900))
+    caminho = (it.get("arte") or {}).get("caminho")
+    if not caminho or not Path(caminho).exists():
+        tmp = config.sub("cache") / f"prev_{uuid.uuid4().hex[:8]}.pdf"
+        gab.pdf_conferencia(g, tmp)
+        png = pdfgen.renderizar_png(tmp, 0, largura)
+        tmp.unlink(missing_ok=True)
+        return Response(png, mimetype="image/png")
+    plano = paginacao.planejar(it.get("unidades") or 1, g, todos, True)  # prévia: mostra a folha mesmo se pendente
+    if plano["status"] != "ok" or not plano["folhas"]:
+        plano = paginacao.planejar(gab.capacidade(g), g, todos, True)
+    pagina = max(1, min(int(request.args.get("pagina", 1)), len(plano["folhas"])))
+    if request.args.get("ajuste"):
+        import json
+        it["ajuste"] = json.loads(request.args["ajuste"])
+    tmp = config.sub("cache") / f"prev_{uuid.uuid4().hex[:8]}.pdf"
+    gabs = {x["id"]: x for x in todos}
+    pdfgen.gerar_pdf_item(it, plano, gabs, tmp, apenas_paginas=[pagina - 1])
+    png = pdfgen.renderizar_png(tmp, 0, largura)
+    tmp.unlink(missing_ok=True)
+    return Response(png, mimetype="image/png", headers={"X-Total-Paginas": str(len(plano["folhas"])),
+                                                      "X-PLT": plano["folhas"][pagina - 1]["plt"] or ""})
+
+
+# --------------------------------------------------------------------------- geração
+@app.post("/api/lotes/<lid>/gerar")
+def gerar(lid):
+    _lote(lid)
+    d = request.get_json() or {}
+    tid = L.gerar_em_segundo_plano(lid, d.get("itens"))
+    return jsonify({"tarefa": tid})
+
+
+@app.get("/api/tarefas/<tid>")
+def tarefa(tid):
+    t = L.TAREFAS.get(tid)
+    if not t:
+        abort(404)
+    return jsonify(t)
+
+
+@app.get("/api/arquivo")
+def arquivo():
+    p = Path(request.args.get("caminho", ""))
+    raiz = config.pasta_saida().resolve()
+    try:
+        p.resolve().relative_to(raiz)
+    except ValueError:
+        abort(403)
+    if not p.exists():
+        abort(404)
+    return send_file(p)
+
+
+@app.post("/api/abrir-pasta")
+def abrir_pasta():
+    p = request.get_json()["caminho"]
+    if not Path(p).exists():
+        raise ValueError("Pasta não encontrada.")
+    if sys.platform.startswith("win"):
+        os.startfile(p)  # noqa: S606
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", p])
+    else:
+        subprocess.Popen(["xdg-open", p])
+    return jsonify({"ok": True})
+
+
+@app.post("/api/escolher-pasta")
+def escolher_pasta():
+    """Abre a janela do Windows para escolher pasta (o navegador não informa caminhos)."""
+    try:
+        import tkinter
+        from tkinter import filedialog
+        root = tkinter.Tk()
+        root.withdraw()
+        root.attributes("-topmost", True)
+        inicial = (request.get_json() or {}).get("inicial") or store.carregar_config().get("ultima_pasta_artes")
+        pasta = filedialog.askdirectory(initialdir=inicial or None, title="Pasta das artes")
+        root.destroy()
+    except Exception as e:  # noqa: BLE001
+        raise ValueError(f"Não foi possível abrir a janela de pastas ({e}). Digite o caminho.")
+    return jsonify({"pasta": pasta or ""})
+
+
+@app.post("/api/config")
+def config_set():
+    d = request.get_json()
+    permitido = {k: d[k] for k in ("pasta_saida", "completar_folha_padrao") if k in d}
+    return jsonify(store.atualizar_config(**permitido))
+
+
+# --------------------------------------------------------------------------- catálogo
+@app.get("/api/catalogo")
+def catalogo_get():
+    cat = skus.catalogo()
+    return jsonify({"catalogo": cat, "cobertura": paginacao.cobertura(cat, gab.listar()),
+                    "completar_folha_padrao": L.completar_padrao()})
+
+
+@app.put("/api/catalogo")
+def catalogo_put():
+    skus.salvar_catalogo(request.get_json())
+    return catalogo_get()
+
+
+# --------------------------------------------------------------------------- SKUs
+@app.get("/api/skus")
+def skus_get():
+    return jsonify(skus.listar())
+
+
+@app.put("/api/skus")
+def skus_put():
+    return jsonify(skus.salvar_tabela(request.get_json()))
+
+
+# --------------------------------------------------------------------------- gabaritos
+@app.get("/api/gabaritos")
+def gabs():
+    return jsonify([{**g, "capacidade": gab.capacidade(g), "validacao": gab.validar(g)} for g in gab.listar()])
+
+
+@app.post("/api/gabaritos")
+def gab_salvar():
+    import json
+    dados = json.loads(request.form["gabarito"])
+    if dados.get("posicoes_texto") is not None:
+        dados["posicoes"] = gab.ler_posicoes_texto(dados.pop("posicoes_texto"))
+    base = None
+    f = request.files.get("base_pdf")
+    if f and f.filename:
+        base = Path(tempfile.mkdtemp()) / "base.pdf"
+        f.save(base)
+    existente = gab.carregar(dados["id"]) if dados.get("id") else None
+    if existente and existente.get("base_pdf") and not base:
+        dados["base_pdf"] = existente["base_pdf"]
+    if dados.get("status") == "validado" and not dados.get("validado_em"):
+        import datetime as _dt
+        dados["validado_em"] = _dt.datetime.now().isoformat(timespec="seconds")
+    g = gab.salvar(dados, base_pdf_origem=base)
+    return jsonify({**g, "capacidade": gab.capacidade(g), "validacao": gab.validar(g)})
+
+
+@app.post("/api/pdf-info")
+def pdf_info():
+    f = request.files["arquivo"]
+    tmp = Path(tempfile.mkdtemp()) / "x.pdf"
+    f.save(tmp)
+    return jsonify(gab.info_pdf(tmp))
+
+
+@app.delete("/api/gabaritos/<gid>")
+def gab_del(gid):
+    gab.excluir(gid)
+    return jsonify({"ok": True})
+
+
+@app.get("/api/gabaritos/<gid>/conferencia.pdf")
+def gab_conf(gid):
+    g = gab.carregar(gid) or abort(404)
+    destino = config.sub("cache") / f"conferencia_{gab.slug(g['nome'])}.pdf"
+    gab.pdf_conferencia(g, destino)
+    return send_file(destino, as_attachment=bool(request.args.get("baixar")),
+                     download_name=destino.name)
+
+
+@app.get("/api/gabaritos/<gid>/previa.png")
+def gab_previa(gid):
+    g = gab.carregar(gid) or abort(404)
+    tmp = config.sub("cache") / f"gprev_{uuid.uuid4().hex[:8]}.pdf"
+    gab.pdf_conferencia(g, tmp)
+    png = pdfgen.renderizar_png(tmp, 0, int(request.args.get("largura", 700)))
+    tmp.unlink(missing_ok=True)
+    return Response(png, mimetype="image/png")
+
+
+@app.post("/api/gabaritos/demo")
+def gab_demo():
+    return jsonify(gab.criar_demo(forcar=True))

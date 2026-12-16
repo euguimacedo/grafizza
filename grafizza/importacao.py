@@ -1,0 +1,192 @@
+"""Importação de pedidos (Excel .xlsx do UpSeller e CSV) com prévia e mapeamento de colunas.
+
+Todos os valores são lidos como TEXTO: IDs de pedido mantêm zeros iniciais.
+"""
+import csv
+import datetime as _dt
+import io
+import re
+import unicodedata
+import uuid
+from pathlib import Path
+
+from . import store
+
+CAMPOS = {
+    "pedido": "Nº do pedido da plataforma",
+    "sku": "SKU",
+    "variacao": "Descrição da variação",
+    "quantidade": "Quantidade comprada (kits)",
+    "ident": "Identificação do item (opcional)",
+}
+OBRIGATORIOS = ("pedido", "quantidade")
+
+# Palavras-chave para sugerir o mapeamento quando ainda não há um salvo.
+_PALAVRAS = {
+    "pedido": ["pedido da plataforma", "n do pedido", "no do pedido", "numero do pedido",
+               "order sn", "order id", "id do pedido", "pedido"],
+    "sku": ["sku"],
+    "variacao": ["variacao", "variation", "modelo"],
+    "quantidade": ["quantidade", "qtd", "qty", "quantity"],
+    "ident": ["id do item", "item id", "identificacao do item", "id do produto", "item"],
+}
+
+
+def normalizar_texto(s: str) -> str:
+    s = unicodedata.normalize("NFKD", str(s or ""))
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    s = s.lower().replace("º", "o").replace("°", "o")
+    s = re.sub(r"[^a-z0-9]+", " ", s)
+    return s.strip()
+
+
+def _celula_para_texto(cell) -> str:
+    v = cell.value
+    if v is None:
+        return ""
+    if isinstance(v, bool):
+        return "VERDADEIRO" if v else "FALSO"
+    if isinstance(v, (int, float)):
+        if isinstance(v, float) and not v.is_integer():
+            return repr(v)
+        txt = str(int(v))
+        fmt = str(getattr(cell, "number_format", "") or "")
+        # Formato "000000" no Excel: o número é exibido com zeros à esquerda.
+        if re.fullmatch(r"0+", fmt) and len(fmt) > len(txt):
+            txt = txt.zfill(len(fmt))
+        return txt
+    if isinstance(v, (_dt.datetime, _dt.date)):
+        return v.isoformat()
+    return str(v).strip()
+
+
+def ler_linhas(caminho) -> list:
+    """Lê todas as linhas como listas de texto."""
+    caminho = Path(caminho)
+    ext = caminho.suffix.lower()
+    if ext in (".xlsx", ".xlsm"):
+        import openpyxl
+        wb = openpyxl.load_workbook(caminho, data_only=True, read_only=False)
+        ws = wb.worksheets[0]
+        linhas = [[_celula_para_texto(c) for c in row] for row in ws.iter_rows()]
+        wb.close()
+    elif ext in (".csv", ".txt"):
+        bruto = caminho.read_bytes()
+        for enc in ("utf-8-sig", "cp1252", "latin-1"):
+            try:
+                texto = bruto.decode(enc)
+                break
+            except UnicodeDecodeError:
+                continue
+        amostra = texto[:4096]
+        try:
+            dialeto = csv.Sniffer().sniff(amostra, delimiters=";,\t")
+            delim = dialeto.delimiter
+        except csv.Error:
+            delim = ";" if amostra.count(";") >= amostra.count(",") else ","
+        linhas = [[c.strip() for c in r] for r in csv.reader(io.StringIO(texto), delimiter=delim)]
+    else:
+        raise ValueError("Formato não suportado. Use .xlsx ou .csv")
+    # remove linhas totalmente vazias do fim
+    while linhas and not any(linhas[-1]):
+        linhas.pop()
+    return linhas
+
+
+def detectar_cabecalho(linhas) -> int:
+    """Índice (0-based) da primeira linha com pelo menos 2 células preenchidas."""
+    for i, l in enumerate(linhas[:50]):
+        if sum(1 for c in l if c) >= 2:
+            return i
+    return 0
+
+
+def sugerir_mapeamento(cabecalhos, salvo=None) -> dict:
+    mapa = {}
+    usados = set()
+    salvo = salvo or {}
+    norm = [normalizar_texto(c) for c in cabecalhos]
+    for campo, nome in salvo.items():
+        if nome in cabecalhos:
+            mapa[campo] = nome
+            usados.add(nome)
+    for campo, palavras in _PALAVRAS.items():
+        if campo in mapa:
+            continue
+        achou = None
+        for p in palavras:
+            for c, n in zip(cabecalhos, norm):
+                if c and c not in usados and p in n:
+                    achou = c
+                    break
+            if achou:
+                break
+        if achou:
+            mapa[campo] = achou
+            usados.add(achou)
+    return mapa
+
+
+def previa(caminho, linha_cabecalho=None, n=20) -> dict:
+    linhas = ler_linhas(caminho)
+    idx = detectar_cabecalho(linhas) if linha_cabecalho is None else max(0, int(linha_cabecalho) - 1)
+    cab = linhas[idx] if idx < len(linhas) else []
+    cab = [c or f"Coluna {i + 1}" for i, c in enumerate(cab)]
+    cfg = store.carregar_config()
+    return {
+        "linha_cabecalho": idx + 1,
+        "cabecalhos": cab,
+        "linhas": [l + [""] * (len(cab) - len(l)) for l in linhas[idx + 1: idx + 1 + n]],
+        "total_linhas": max(0, len(linhas) - idx - 1),
+        "mapeamento": sugerir_mapeamento(cab, cfg.get("mapeamento_colunas")),
+        "mapeamento_salvo": bool(cfg.get("mapeamento_colunas")),
+        "campos": CAMPOS,
+    }
+
+
+def _qtd(txt) -> int:
+    t = str(txt or "").strip().replace(" ", "")
+    if not t:
+        return 0
+    t = t.replace(".", "").replace(",", ".") if "," in t else t
+    try:
+        return int(round(float(t)))
+    except ValueError:
+        return 0
+
+
+def extrair_itens(caminho, mapeamento: dict, linha_cabecalho=None) -> list:
+    """Converte as linhas do arquivo em itens (uma linha = um item; um pedido pode ter várias)."""
+    faltando = [c for c in OBRIGATORIOS if not mapeamento.get(c)]
+    if faltando:
+        raise ValueError("Mapeie as colunas obrigatórias: " + ", ".join(CAMPOS[c] for c in faltando))
+    linhas = ler_linhas(caminho)
+    idx = detectar_cabecalho(linhas) if linha_cabecalho is None else max(0, int(linha_cabecalho) - 1)
+    cab = [c or f"Coluna {i + 1}" for i, c in enumerate(linhas[idx])]
+    pos = {campo: cab.index(col) for campo, col in mapeamento.items() if col in cab}
+    itens, ultimo_pedido = [], ""
+
+    def val(l, campo):
+        i = pos.get(campo)
+        return (l[i] if i is not None and i < len(l) else "").strip()
+
+    for num, l in enumerate(linhas[idx + 1:], start=idx + 2):
+        if not any(l):
+            continue
+        pedido, sku = val(l, "pedido"), val(l, "sku")
+        if not pedido:
+            if sku and ultimo_pedido:  # linha de continuação do mesmo pedido
+                pedido = ultimo_pedido
+            else:
+                continue
+        ultimo_pedido = pedido
+        itens.append({
+            "id": uuid.uuid4().hex[:12],
+            "linha": num,
+            "pedido": pedido,
+            "sku": sku,
+            "variacao": val(l, "variacao"),
+            "ident": val(l, "ident"),
+            "kits": _qtd(val(l, "quantidade")),
+        })
+    return itens
