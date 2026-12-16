@@ -42,7 +42,7 @@ def estrutura_sem_texto(page):
     """Sequência de operações, ignorando o texto da legenda e os nomes das imagens."""
     out = []
     for operands, op in operacoes(page):
-        if op in (b"Tj", b"TJ", b"Do"):
+        if op in (b"Tj", b"TJ", b"Do", b"rg", b"RG", b"k", b"K", b"sc", b"scn", b"SC", b"SCN", b"g", b"G"):  # texto, imagem e cor variam por pedido
             out.append((op, None))
         else:
             out.append((op, tuple(str(o) for o in operands)))

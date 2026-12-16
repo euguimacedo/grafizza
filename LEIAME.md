@@ -102,6 +102,7 @@ O gabarito **DEMO SRA3 4×4 quadrado 70** serve só para testar o programa. Os P
   - sem autorização, deixa a folha **pendente de decisão**.
   - Exemplo: 1.000 un. com folhas de 70 → 15 folhas, 1.050 impressas e 50 extras, desde que autorizado. Com um parcial de 20 validado, são 14 + 1 folhas e exatamente 1.000.
 - Sangria padrão de 1 mm por lado. Para 4×4, o corte e a arte têm 40 mm e o fundo de sangria tem 42 mm, sem contorno. Para redondo, as medidas são diâmetros. As formas compartilham o mesmo centro.
+- Encaixe automático da arte (padrão): o Grafizza pega a cor de fundo pela borda da imagem (como o conta-gotas), encontra o conteúdo (texto, logo, desenho, mesmo colado na borda) e o centraliza e amplia/reduz para caber inteiro dentro do corte, com 1 mm de folga. O fundo do adesivo e a sangria ficam com a cor de fundo. Em "Ver no adesivo" dá para escolher outro modo ou mudar a cor.
 - Legenda: `PEDIDO 2612150BXN198N | 4×4 cm | QUADRADO | 1.000 un. pedidas | FOLHA 01/15`. A fonte diminui para caber na área cadastrada.
 - Qualidade:
   - JPEG é embutido **byte a byte**, sem recompressão;

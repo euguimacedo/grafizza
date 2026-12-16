@@ -338,7 +338,7 @@ def test_texto_da_legenda_formatos():
 
 
 def test_aviso_de_arte_pequena_mesmo_sem_molde(dados):
-    """Arte de 150 px num adesivo de 3 cm (32 mm com sangria) ≈ 119 dpi: avisa. 1200 px ≈ 952 dpi: não avisa."""
+    """Arte de 150 px num adesivo de 3 cm: avisa (abaixo de 300 dpi). Arte de 1200 px: não avisa."""
     from grafizza import lote as L
     pequena = fazer_imagem(dados / "pequena.png", tamanho=(150, 150))
     grande = fazer_imagem(dados / "grande.png", tamanho=(1200, 1200))
@@ -348,28 +348,55 @@ def test_aviso_de_arte_pequena_mesmo_sem_molde(dados):
     confirmar_arte(i2, grande)
     lote = L.criar([i1, i2])
     a1, a2 = (L.analisar_item(lote, x) for x in lote["itens"])
-    assert any(t.startswith("Resolução efetiva da arte ≈ 119 dpi") for t in a1["avisos"])  # 150 px em 32 mm
+    assert any(t.startswith("Resolução efetiva da arte ≈") for t in a1["avisos"])
     assert not any(t.startswith("Resolução") for t in a2["avisos"])
 
 
 @pytest.mark.parametrize("formato", ["quadrado", "redondo"])
-def test_padrao_arte_cobre_ate_a_sangria(dados, formato):
-    """Sem ajuste: arte retangular (de qualquer tamanho) cobre o adesivo inteiro até 1 mm além do corte, centralizada."""
+@pytest.mark.parametrize("fundo", [(255, 255, 255), (250, 220, 40)])
+def test_enquadramento_automatico_nada_importante_fora_do_corte(dados, formato, fundo):
+    """Arte retangular com texto colado na borda: tudo o que não é fundo fica DENTRO do corte (com folga) e a
+    sangria fica com a cor de fundo da arte (como o conta-gotas)."""
+    import math
+    from PIL import Image, ImageDraw
     from grafizza import gabaritos, pdfgen
-    g = gabaritos.salvar({"id": f"p-{formato}", "nome": "t", "pagina": {"largura_mm": 100, "altura_mm": 100},
+    g = gabaritos.salvar({"id": f"e-{formato}", "nome": "t", "pagina": {"largura_mm": 100, "altura_mm": 100},
                           "origem": "superior_esquerdo", "formato": formato, "corte_mm": {"largura": 30},
                           "plt": "T.PLT", "posicoes": [{"n": 1, "x": 50, "y": 50}]})
-    for tam in ((300, 200), (3000, 2000)):       # arte pequena e grande, retangular
-        arte = fazer_imagem(dados / f"verde_{tam[0]}.png", cor=(0, 170, 0), tamanho=tam)
-        it = {"pedido": "1", "unidades": 1, "arte": {"caminho": arte}, "ajuste": {"cor": "#ff0000"}}
-        plano = {"folhas": [{"gabarito_id": g["id"], "gabarito": "t", "plt": "T.PLT", "capacidade": 1}]}
-        pdf = dados / "p.pdf"
-        pdfgen.gerar_pdf_item(it, plano, {g["id"]: g}, pdf)
-        img = renderizar(pdf, 0, 10)
-        px = img.load()
-        verdes = [(x, y) for y in range(0, img.height, 2) for x in range(0, img.width, 2)
-                  if px[x, y][1] > 120 and px[x, y][0] < 80]
-        xs, ys = [v[0] for v in verdes], [v[1] for v in verdes]
-        assert abs((max(xs) - min(xs)) - 320) <= 4 and abs((max(ys) - min(ys)) - 320) <= 4   # 32 mm = corte + sangria
-        assert abs((max(xs) + min(xs)) / 2 - 500) <= 2 and abs((max(ys) + min(ys)) / 2 - 500) <= 2
-        assert not any(px[x, y][0] > 200 and px[x, y][1] < 80 for y in range(300, 700, 3) for x in range(300, 700, 3))  # nada da cor lisa
+    im = Image.new("RGB", (1600, 1000), fundo)
+    d = ImageDraw.Draw(im)
+    d.rectangle((0, 420, 260, 580), fill=(220, 0, 0))            # "texto" vermelho colado na borda esquerda
+    d.rectangle((1500, 60, 1600, 160), fill=(220, 0, 0))         # e outro no canto superior direito
+    d.ellipse((600, 300, 1000, 700), fill=(0, 60, 220))         # logo azul
+    arte = dados / f"borda_{formato}_{fundo[1]}.png"
+    im.save(arte)
+    it = {"pedido": "1", "unidades": 1, "arte": {"caminho": str(arte)}}
+    plano = {"folhas": [{"gabarito_id": g["id"], "gabarito": "t", "plt": "T.PLT", "capacidade": 1}]}
+    pdf = dados / "e.pdf"
+    pdfgen.gerar_pdf_item(it, plano, {g["id"]: g}, pdf)
+    img = renderizar(pdf, 0, 10)                                 # 10 px por mm, centro em (500, 500)
+    px = img.load()
+
+    def conteudo(p):
+        return max(abs(p[c] - fundo[c]) for c in range(3)) > 60 and sum(p) < 700
+
+    dentro_da_sangria = (lambda x, y: math.hypot(x - 500, y - 500) <= 155) if formato == "redondo" else \
+        (lambda x, y: 345 <= x <= 655 and 345 <= y <= 655)           # ignora a borda da sangria contra o papel
+    pts = [(x, y) for y in range(300, 700) for x in range(300, 700) if dentro_da_sangria(x, y) and conteudo(px[x, y])]
+    vermelhos = [q for q in pts if px[q][0] > 150 and px[q][2] < 80 and px[q][1] < 80]
+    azuis = [q for q in pts if px[q][2] > 150 and px[q][0] < 80]
+    assert vermelhos and azuis                                   # o texto da borda NÃO foi cortado
+    if formato == "redondo":
+        assert max(math.hypot(x - 500, y - 500) for x, y in pts) <= 141   # dentro de 14,1 mm (corte 15 mm)
+    else:
+        assert all(359 <= x <= 641 and 359 <= y <= 641 for x, y in pts)   # dentro do quadrado com folga
+    # sangria (entre o corte e 1 mm além) com a cor de fundo da arte
+    for ang in range(0, 360, 15):
+        r = 155                                                  # 15,5 mm do centro
+        if formato == "quadrado":
+            x, y = (500 + r, 500) if ang % 90 == 0 else (500 + r * math.cos(math.radians(ang)) / max(abs(math.cos(math.radians(ang))), abs(math.sin(math.radians(ang)))),
+                                                         500 + r * math.sin(math.radians(ang)) / max(abs(math.cos(math.radians(ang))), abs(math.sin(math.radians(ang)))))
+        else:
+            x, y = 500 + r * math.cos(math.radians(ang)), 500 + r * math.sin(math.radians(ang))
+        p = px[int(x), int(y)]
+        assert max(abs(p[c] - fundo[c]) for c in range(3)) <= 12, (ang, p)

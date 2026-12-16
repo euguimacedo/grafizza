@@ -272,6 +272,15 @@ def imagem():
     return send_file(artes.miniatura(p, int(request.args.get("lado", 256))), mimetype="image/png")
 
 
+@app.get("/api/imagem/enquadrar")
+def imagem_enquadrar():
+    """Enquadramento automático (mesmo cálculo do PDF), para desenhar o adesivo na tela."""
+    from . import enquadrar
+    p = _caminho_imagem()
+    return jsonify(enquadrar.calcular(p, request.args.get("formato", "quadrado"),
+                                      float(request.args.get("largura", 40)), float(request.args.get("altura", 40))))
+
+
 @app.get("/api/imagem/info")
 def imagem_info():
     p = _caminho_imagem()

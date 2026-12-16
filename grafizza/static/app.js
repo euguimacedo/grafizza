@@ -480,9 +480,14 @@ async function abrirEditor(id) {
   // sem molde cadastrado, o adesivo ainda aparece com o tamanho e o formato do pedido (sangria padrão de 1 mm)
   ED.item = i; ED.pagina = 1;
   ED.gab = gabDoItem(i) || (i.tamanho_mm ? { corte_mm: { largura: i.tamanho_mm, altura: i.tamanho_mm }, sangria_mm: 1, formato: i.formato || "quadrado", provisorio: true } : null);
-  // padrão: a arte cobre o adesivo até o fim da sangria (o que foi salvo no editor tem prioridade)
-  const padrao = { modo: "preparada", encaixe: "cobrir", zoom: 1, dx: 0, dy: 0, cor: (i.ajuste || {}).cor || "#ffffff" };
+  // padrão "auto": o conteúdo da arte entra inteiro dentro do corte; fundo e sangria com a cor de fundo da arte
+  const padrao = { modo: "auto", encaixe: "cobrir", zoom: 1, dx: 0, dy: 0, cor: (i.ajuste || {}).cor || "#ffffff", cor_definida: false };
   ED.aj = i.ajuste && i.ajuste.editado ? Object.assign(padrao, i.ajuste) : padrao;
+  ED.auto = null;
+  if (i.arte && i.arte.caminho && ED.gab) {
+    api(`/api/imagem/enquadrar?caminho=${encodeURIComponent(i.arte.caminho)}&formato=${ED.gab.formato}&largura=${ED.gab.corte_mm.largura}&altura=${ED.gab.corte_mm.altura}`)
+      .then((e) => { ED.auto = e; if (!ED.aj.cor_definida) { ED.aj.cor = e.cor; syncCampos(); } desenharAdesivo(); });
+  }
   $("#modal-titulo").textContent = `Pedido ${i.pedido} · ${fraseProduto(i)}`;
   $("#modal").hidden = false;
   ED.img = null;
@@ -491,14 +496,15 @@ async function abrirEditor(id) {
     im.src = `/api/imagem?original=1&caminho=${encodeURIComponent(i.arte.caminho)}`;
     api(`/api/imagem/info?caminho=${encodeURIComponent(i.arte.caminho)}`).then((inf) => {
       ED.info = inf; $("#info-img").textContent = `${inf.largura_px} × ${inf.altura_px} px · ${inf.formato} · ${inf.tamanho_arquivo < 1048576 ? Math.max(1, Math.round(inf.tamanho_arquivo / 1024)) + " KB" : (inf.tamanho_arquivo / 1048576).toFixed(1).replace(".", ",") + " MB"}`;
-      if (!(i.ajuste && i.ajuste.cor)) { ED.aj.cor = inf.cor_borda; syncCampos(); desenharAdesivo(); }
+      if (!ED.aj.cor_definida && !(i.ajuste && i.ajuste.cor)) { ED.aj.cor = inf.cor_borda; syncCampos(); desenharAdesivo(); }
     });
   }
   syncCampos(); desenharAdesivo(); atualizarFolha();
 }
 function syncCampos() {
-  const usaCor = ED.aj.modo === "cor";  // a cor lisa só existe no modo "arte no corte + sangria de cor lisa"
+  const usaCor = ED.aj.modo !== "preparada";   // a cor de fundo vale no automático e no "cor lisa"
   [$("#aj-cor"), $("#btn-conta-gotas")].forEach((el) => { el.closest("label").style.visibility = usaCor ? "" : "hidden"; });
+  $("#aj-encaixe").closest("label").style.visibility = ED.aj.modo === "auto" ? "hidden" : "";
   $("#aj-modo").value = ED.aj.modo; $("#aj-encaixe").value = ED.aj.encaixe; $("#aj-cor").value = ED.aj.cor; $("#aj-cor-txt").value = ED.aj.cor;
   $("#aj-zoom").value = ED.aj.zoom; $("#aj-dx").value = (+ED.aj.dx).toFixed(1); $("#aj-dy").value = (+ED.aj.dy).toFixed(1);
 }
@@ -510,14 +516,21 @@ function desenharAdesivo() {
   const forma = (w, h) => { c.beginPath(); if (redondo) c.arc(cx, cy, (w * esc_) / 2, 0, Math.PI * 2); else c.rect(cx - (w * esc_) / 2, cy - (h * esc_) / 2, w * esc_, h * esc_); };
   const a = ED.aj;
   c.save();
-  if (a.modo === "cor") { c.fillStyle = a.cor; forma(cw + 2 * s, ch + 2 * s); c.fill(); forma(cw, ch); } else forma(cw + 2 * s, ch + 2 * s);
+  const auto = a.modo === "auto" && ED.auto;
+  const corFundo = auto && !a.cor_definida ? ED.auto.cor : a.cor;
+  if (a.modo === "cor" || a.modo === "auto") { c.fillStyle = corFundo; forma(cw + 2 * s, ch + 2 * s); c.fill(); }
+  if (a.modo === "cor") forma(cw, ch); else forma(cw + 2 * s, ch + 2 * s);
   c.clip();
-  if (ED.img) {
-    const bw = a.modo === "preparada" ? cw + 2 * s : cw, bh = a.modo === "preparada" ? ch + 2 * s : ch;
+  if (ED.img && (a.modo !== "auto" || auto)) {
     const iw = ED.img.naturalWidth, ih = ED.img.naturalHeight;
-    const k = (a.encaixe === "cobrir" ? Math.max : Math.min)(bw / iw, bh / ih) * a.zoom;
+    let k, ox = a.dx, oy = a.dy;
+    if (auto) { k = ED.auto.escala_mm_px * a.zoom; ox += ED.auto.dx_mm * a.zoom; oy += ED.auto.dy_mm * a.zoom; }
+    else {
+      const bw = a.modo === "preparada" ? cw + 2 * s : cw, bh = a.modo === "preparada" ? ch + 2 * s : ch;
+      k = (a.encaixe === "cobrir" ? Math.max : Math.min)(bw / iw, bh / ih) * a.zoom;
+    }
     const dw = iw * k * esc_, dh = ih * k * esc_;
-    c.drawImage(ED.img, cx + a.dx * esc_ - dw / 2, cy + a.dy * esc_ - dh / 2, dw, dh);
+    c.drawImage(ED.img, cx + ox * esc_ - dw / 2, cy + oy * esc_ - dh / 2, dw, dh);
     const dpi = iw / ((iw * k) / 25.4);
     // só avisa quando a arte é pequena demais para o tamanho (pode sair borrada); acima de 300 dpi não há o que fazer
     $("#folha-info").innerHTML = dpi < 300 ? `· <span class="st erro">⚠ arte pequena: pode sair borrada (≈ ${Math.round(dpi)} dpi). Peça a imagem original ao cliente.</span>` : "";

@@ -14,7 +14,7 @@ from reportlab.lib.units import mm
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas as rl_canvas
 
-from . import artes
+from . import artes, enquadrar
 from . import gabaritos as gab
 
 FONTE_LEGENDA = "Helvetica-Bold"
@@ -40,23 +40,25 @@ def texto_legenda(item, g, folha, total) -> str:
     return txt
 
 
-PADRAO_AJUSTE = {"modo": "preparada", "encaixe": "cobrir", "zoom": 1.0, "dx": 0.0, "dy": 0.0}
+PADRAO_AJUSTE = {"modo": "auto", "encaixe": "cobrir", "zoom": 1.0, "dx": 0.0, "dy": 0.0}
 
 
 def ajuste_padrao(item) -> dict:
     """Ajuste da arte no adesivo.
 
-    Padrão (sem o operador mexer): a arte é ampliada/reduzida para cobrir o adesivo inteiro até o fim da
-    sangria (corte + 1 mm por lado), centralizada, sem esticar. A própria borda da arte vira a sangria.
-    Só vale o que foi salvo no editor ("editado": True); a cor da borda fica guardada para o modo "cor".
-    modo: "preparada" (arte até a sangria) | "cor" (arte no corte + sangria de cor lisa)
-    encaixe: "cobrir" (preenche, corta o excesso) | "conter" (arte inteira visível)
-    dx/dy: mm, positivo = direita/baixo."""
+    Padrão "auto" (sem o operador mexer): o conteúdo da arte (texto, logo, desenho) é centralizado e
+    ampliado/reduzido para caber inteiro DENTRO do corte, com folga; o fundo e a sangria ficam com a cor
+    de fundo da arte (borda, como no conta-gotas). Ver enquadrar.py.
+    Só vale o que foi salvo no editor ("editado": True).
+    modo: "auto" | "preparada" (arte cobre até a sangria) | "cor" (arte no corte + sangria de cor lisa)
+    encaixe (preparada/cor): "cobrir" | "conter".  zoom: multiplica o tamanho.  dx/dy: mm, direita/baixo.
+    cor: só vale se o operador escolheu ("cor_definida"); senão usa a cor de fundo detectada."""
     salvo = dict(item.get("ajuste") or {})
     a = dict(PADRAO_AJUSTE)
     if salvo.get("editado"):
         a.update(salvo)
     a["cor"] = salvo.get("cor") or "#ffffff"
+    a["cor_definida"] = bool(salvo.get("editado") and salvo.get("cor_definida"))
     return a
 
 
@@ -69,39 +71,50 @@ def _caminho_forma(c, formato, cx, cy, w, h):
     return p
 
 
-def geometria_arte(g, ajuste, info):
-    """Calcula caixa da arte (mm) e DPI efetivo, preservando a proporção."""
-    cw, ch, s = g["corte_mm"]["largura"], g["corte_mm"]["altura"], g["sangria_mm"]
-    if ajuste["modo"] == "preparada":
-        bw, bh = cw + 2 * s, ch + 2 * s
-    else:
-        bw, bh = cw, ch
-    iw, ih = info["largura_px"], info["altura_px"]
-    enc = ajuste.get("encaixe") or ("cobrir" if ajuste["modo"] == "preparada" else "conter")
-    esc = (max if enc == "cobrir" else min)(bw / iw, bh / ih)
+def geometria_arte(g, ajuste, info, caminho=None):
+    """Tamanho da arte (mm), deslocamento do centro (mm), cor de fundo e DPI efetivo, sem esticar."""
+    cw, ch, s = g["corte_mm"]["largura"], g["corte_mm"]["altura"], g.get("sangria_mm", 1.0)
     z = float(ajuste.get("zoom") or 1.0)
-    dw, dh = iw * esc * z, ih * esc * z
+    iw, ih = info["largura_px"], info["altura_px"]
+    if ajuste["modo"] == "auto" and caminho:
+        e = enquadrar.calcular(caminho, g.get("formato") or "quadrado", cw, ch)
+        dw, dh = e["largura_mm"] * z, e["altura_mm"] * z
+        ox, oy = e["dx_mm"] * z, e["dy_mm"] * z
+        cor = ajuste["cor"] if ajuste.get("cor_definida") else e["cor"]
+    else:
+        if ajuste["modo"] in ("preparada", "auto"):
+            bw, bh = cw + 2 * s, ch + 2 * s
+        else:
+            bw, bh = cw, ch
+        enc = ajuste.get("encaixe") or ("cobrir" if ajuste["modo"] == "preparada" else "conter")
+        esc = (max if enc == "cobrir" else min)(bw / iw, bh / ih)
+        dw, dh = iw * esc * z, ih * esc * z
+        ox = oy = 0.0
+        cor = ajuste.get("cor") or "#ffffff"
+    ox += float(ajuste.get("dx") or 0)
+    oy += float(ajuste.get("dy") or 0)
     dpi = iw / (dw / 25.4) if dw else 0
-    return {"largura_mm": dw, "altura_mm": dh, "dpi": dpi, "caixa": (bw, bh)}
+    return {"largura_mm": dw, "altura_mm": dh, "dx_mm": ox, "dy_mm": oy, "cor": cor, "dpi": dpi}
 
 
 def desenhar_adesivo(c, g, cx, cy, caminho_img, info, ajuste):
     """Desenha um adesivo centrado em (cx, cy) em pontos PDF."""
     cw, ch, s = g["corte_mm"]["largura"] * mm, g["corte_mm"]["altura"] * mm, g["sangria_mm"] * mm
     formato = g["formato"]
-    geo = geometria_arte(g, ajuste, info)
+    geo = geometria_arte(g, ajuste, info, caminho_img)
     c.saveState()
-    if ajuste["modo"] == "cor":
-        # fundo uniforme até a sangria, sem contorno
-        c.setFillColor(HexColor(ajuste.get("cor") or "#ffffff"))
+    if ajuste["modo"] in ("cor", "auto"):
+        # fundo de cor lisa até o fim da sangria, sem contorno
+        c.setFillColor(HexColor(geo["cor"]))
         c.drawPath(_caminho_forma(c, formato, cx, cy, cw + 2 * s, ch + 2 * s), stroke=0, fill=1)
+    if ajuste["modo"] == "cor":
         clip = _caminho_forma(c, formato, cx, cy, cw, ch)
     else:
         clip = _caminho_forma(c, formato, cx, cy, cw + 2 * s, ch + 2 * s)
     c.clipPath(clip, stroke=0, fill=0)
     dw, dh = geo["largura_mm"] * mm, geo["altura_mm"] * mm
-    ax = cx + float(ajuste.get("dx") or 0) * mm
-    ay = cy - float(ajuste.get("dy") or 0) * mm
+    ax = cx + geo["dx_mm"] * mm
+    ay = cy - geo["dy_mm"] * mm
     c.translate(ax, ay)
     ori = info.get("orientacao", 1)
     rot = {3: 180, 4: 180, 6: -90, 5: -90, 8: 90, 7: 90}.get(ori, 0)
