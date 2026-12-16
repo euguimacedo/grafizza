@@ -236,6 +236,7 @@ def gerar(lote_id, item_ids=None, progresso=None) -> dict:
             linhas.append({
                 "gabarito": s["gabarito"], "gabarito_id": s["gabarito_id"], "plt": s["plt"],
                 "status_gabarito": s["status"], "pdf": nome, "pedido": it["pedido"], "sku": it.get("sku", ""),
+                "item_id": it["id"],
                 "item": it.get("ident", ""), "variacao": it.get("variacao", ""),
                 "kits": it.get("kits"), "qtd_pedida": plano["pedidas"], "qtd_impressa": plano["impressas"],
                 "extras": plano["extras"], "folhas_total": plano["n_folhas"],
@@ -260,6 +261,41 @@ def gerar(lote_id, item_ids=None, progresso=None) -> dict:
     lote.setdefault("geracoes", []).append({k: resultado[k] for k in ("pasta", "data", "gerados")})
     salvar(lote)
     return resultado
+
+
+def reimprimir(lote_id, item_id, folhas) -> dict:
+    """Reposição: gera um PDF só com as folhas pedidas, iguais às originais e marcadas com -R na legenda.
+
+    A folha 8 de 10 sai como F08/10-R, no mesmo molde e com o mesmo arquivo de corte (PLT)."""
+    lote = carregar(lote_id)
+    it = item(lote, item_id)
+    todos = gab.listar()
+    a = analisar_item(lote, it, todos)
+    if not a["pronto"]:
+        raise ValueError("O pedido tem pendências: " + "; ".join(a["pendencias"]))
+    plano = a["plano"]
+    total = plano["n_folhas"]
+    folhas = sorted({int(f) for f in folhas})
+    fora = [f for f in folhas if not 1 <= f <= total]
+    if not folhas or fora:
+        raise ValueError(f"Este pedido tem {total} folha(s). Escolha números de 1 a {total}.")
+    agora = _dt.datetime.now()
+    pasta = config.pasta_saida() / _limpar(lote["nome"]) / (agora.strftime("%Y%m%d-%H%M%S") + "-reposicao")
+    pasta.mkdir(parents=True, exist_ok=True)
+    larg = max(2, len(str(total)))
+    sufixo = "-".join(f"F{f:0{larg}d}" for f in folhas)
+    nome = nome_pdf(it, plano, set()).replace(".pdf", f"_REPOSICAO_{sufixo}.pdf")
+    pdfgen.gerar_pdf_item(it, plano, {g["id"]: g for g in todos}, pasta / nome,
+                          apenas_paginas=[f - 1 for f in folhas], reposicao=True)
+    plts = sorted({plano["folhas"][f - 1]["plt"] for f in folhas})
+    res = {"pasta": str(pasta), "pdf": nome, "folhas": folhas, "total": total, "plts": plts,
+           "data": agora.isoformat(timespec="seconds"), "pedido": it["pedido"]}
+    store.gravar_json(pasta / "resumo.json", res)
+    lote = carregar(lote_id)
+    lote.setdefault("geracoes", []).append({"pasta": str(pasta), "data": res["data"], "gerados": 1,
+                                             "reposicao": f"Pedido {it['pedido']}: folha(s) {', '.join(map(str, folhas))}"})
+    salvar(lote)
+    return res
 
 
 def gerar_em_segundo_plano(lote_id, item_ids=None) -> str:

@@ -30,11 +30,11 @@ def fmt_mm(v) -> str:
     return f"{v:g}".replace(".", ",")
 
 
-MODELO_LEGENDA_PADRAO = ">ID Ped.: {pedido}_{tamanho}_{formato_abrev}_{quantidade}un.<"
+MODELO_LEGENDA_PADRAO = ">ID Ped.: {pedido}_{tamanho}_{formato_abrev}_{quantidade}un._F{folha}/{total_folhas}{reposicao}<"
 CAMPOS_LEGENDA = {
     "pedido": "número do pedido", "sku": "SKU", "tamanho": "tamanho (ex.: 3x3cm)", "formato": "Redondo / Quadrado",
     "formato_abrev": "Red. / Quad.", "quantidade": "quantidade pedida", "folha": "número da folha (01)",
-    "total_folhas": "total de folhas (10)",
+    "total_folhas": "total de folhas (10)", "reposicao": "-R quando a folha é reimpressa",
 }
 
 
@@ -43,7 +43,7 @@ def modelo_legenda() -> str:
     return (store.carregar_config().get("modelo_legenda") or MODELO_LEGENDA_PADRAO).strip()
 
 
-def texto_legenda(item, g, folha, total, modelo=None) -> str:
+def texto_legenda(item, g, folha, total, modelo=None, reposicao=False) -> str:
     """Texto da mini legenda a partir do modelo (editável em Catálogo). Ex. do modelo padrão:
     >ID Ped.: 2612150BXN198N_3x3cm_Red._100un.<"""
     w, h = g["corte_mm"]["largura"], g["corte_mm"]["altura"]
@@ -55,6 +55,7 @@ def texto_legenda(item, g, folha, total, modelo=None) -> str:
         "formato": formato.capitalize(), "formato_abrev": {"redondo": "Red.", "quadrado": "Quad."}.get(formato, formato),
         "quantidade": fmt_int(item.get("unidades") or 0),
         "folha": f"{folha:0{larg}d}", "total_folhas": f"{total:0{larg}d}",
+        "reposicao": "-R" if reposicao else "",
     }
     modelo = modelo or modelo_legenda()
     txt = re.sub(r"\{(\w+)\}", lambda m: str(valores.get(m.group(1), m.group(0))), modelo)
@@ -191,7 +192,7 @@ def desenhar_bloco(c, g, posicoes, item, caminho_img, info, ajuste):
     return geo
 
 
-def gerar_pdf_item(item, plano, gabs_por_id, destino, apenas_paginas=None) -> dict:
+def gerar_pdf_item(item, plano, gabs_por_id, destino, apenas_paginas=None, reposicao=False) -> dict:
     """Gera o PDF de um item: uma página por folha do plano, na ordem certa."""
     destino = Path(destino)
     destino.parent.mkdir(parents=True, exist_ok=True)
@@ -209,7 +210,7 @@ def gerar_pdf_item(item, plano, gabs_por_id, destino, apenas_paginas=None) -> di
         W, H = g["pagina"]["largura_mm"] * mm, g["pagina"]["altura_mm"] * mm
         c.setPageSize((W, H))
         geo = desenhar_bloco(c, g, g["posicoes"], item, caminho_img, info, ajuste)
-        desenhar_legenda(c, g, texto_legenda(item, g, i + 1, total))
+        desenhar_legenda(c, g, texto_legenda(item, g, i + 1, total, reposicao=reposicao))
         c.showPage()
     c.save()
 

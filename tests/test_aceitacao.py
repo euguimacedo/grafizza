@@ -140,8 +140,8 @@ def test_mil_unidades_gabarito_70_com_autorizacao_50_extras(dados):
     pdf = next(Path(r["pasta"]).glob("PED-*.pdf"))
     rd = PdfReader(str(pdf))
     assert len(rd.pages) == 15
-    assert "ID Ped.: 500001_4x4cm_Quad._1.000un." in rd.pages[0].extract_text()
-    assert "ID Ped.: 500001_4x4cm_Quad._1.000un." in rd.pages[14].extract_text()
+    assert "ID Ped.: 500001_4x4cm_Quad._1.000un._F01/15" in rd.pages[0].extract_text()
+    assert "ID Ped.: 500001_4x4cm_Quad._1.000un._F15/15" in rd.pages[14].extract_text()
     (ln,) = r["linhas"]
     assert (ln["qtd_pedida"], ln["qtd_impressa"], ln["extras"], ln["folhas_total"], ln["plt"]) == \
         (1000, 1050, 50, 15, "DEMO_4X4_Q70.PLT")
@@ -333,9 +333,13 @@ def test_texto_da_legenda_formatos(dados):
     from grafizza import store
     from grafizza.pdfgen import texto_legenda
     g = {"corte_mm": {"largura": 30, "altura": 30}, "formato": "redondo", "status": "validado"}
-    assert texto_legenda({"pedido": "2612150BXN198N", "unidades": 100}, g, 1, 2) == ">ID Ped.: 2612150BXN198N_3x3cm_Red._100un.<"
+    assert texto_legenda({"pedido": "2612150BXN198N", "unidades": 100}, g, 1, 2) == \
+        ">ID Ped.: 2612150BXN198N_3x3cm_Red._100un._F01/02<"
     g5 = {"corte_mm": {"largura": 50, "altura": 50}, "formato": "quadrado", "status": "validado"}
-    assert texto_legenda({"pedido": "2612150BXN198N", "unidades": 500}, g5, 1, 1) == ">ID Ped.: 2612150BXN198N_5x5cm_Quad._500un.<"
+    assert texto_legenda({"pedido": "2612150BXN198N", "unidades": 500}, g5, 8, 10) == \
+        ">ID Ped.: 2612150BXN198N_5x5cm_Quad._500un._F08/10<"
+    assert texto_legenda({"pedido": "2612150BXN198N", "unidades": 500}, g5, 8, 10, reposicao=True) == \
+        ">ID Ped.: 2612150BXN198N_5x5cm_Quad._500un._F08/10-R<"
     g35 = {"corte_mm": {"largura": 35, "altura": 35}, "formato": "quadrado", "status": "validado"}
     assert "_3,5x3,5cm_" in texto_legenda({"pedido": "1", "unidades": 1000}, g35, 1, 15)
     store.atualizar_config(modelo_legenda="{pedido} | {tamanho} | {formato} | FOLHA {folha}/{total_folhas} | {xyz}")
@@ -523,3 +527,26 @@ def test_conferencia_do_plt(dados):
     # nome do arquivo diferente do cadastrado
     nome = plt.conferir(_plt(centros, legenda=(160, 438, 180, 8)), g, "OUTRO.PLT")
     assert not nome["ok"] and any("Nome do arquivo" in t for ok, t in nome["itens"])
+
+
+def test_reimprimir_folha_com_marca_de_reposicao(dados):
+    """Folha 8 de 15 com problema: sai um PDF só com ela, igual à original e marcada F08/15-R."""
+    from grafizza import lote as L
+    it = item("510001", sku="ADV40Q100", kits=10)                 # 1.000 un. -> 15 folhas de 70 (com brinde)
+    confirmar_arte(it, fazer_imagem(dados / "a.png"))
+    lote = L.criar([it])
+    lote["completar_folha"] = True
+    L.salvar(lote)
+    original = L.gerar(lote["id"])
+    pdf_orig = PdfReader(str(next(Path(original["pasta"]).glob("PED-*.pdf"))))
+    r = L.reimprimir(lote["id"], lote["itens"][0]["id"], [8])
+    assert r["folhas"] == [8] and r["total"] == 15 and r["plts"] == ["DEMO_4X4_Q70.PLT"]
+    assert r["pdf"].endswith("_REPOSICAO_F08.pdf") and r["pasta"] != original["pasta"]
+    rep = PdfReader(str(Path(r["pasta"]) / r["pdf"]))
+    assert len(rep.pages) == 1
+    assert "_F08/15-R" in rep.pages[0].extract_text()
+    assert "_F08/15" in pdf_orig.pages[7].extract_text() and "-R" not in pdf_orig.pages[7].extract_text()
+    assert [c[1:] for c in colocacoes_imagens(rep.pages[0])] == [c[1:] for c in colocacoes_imagens(pdf_orig.pages[7])]
+    assert L.carregar(lote["id"])["geracoes"][-1]["reposicao"] == "Pedido 510001: folha(s) 8"
+    with pytest.raises(ValueError):
+        L.reimprimir(lote["id"], lote["itens"][0]["id"], [16])

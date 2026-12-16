@@ -426,14 +426,40 @@ function renderGerar() {
       <ul class="lista-simples">${prontos.map((i) => `<li><input type="checkbox" class="g-sel" value="${i.id}" checked>
         ${i.arte && i.arte.caminho ? `<img src="${imgUrl(i.arte.caminho, 120)}" style="width:44px;height:44px;object-fit:contain;border-radius:8px;border:1px solid var(--linha)">` : ""}
         <div style="flex:1"><b>Pedido ${esc(i.pedido)}</b><br><small>${esc(fraseProduto(i))}${i.cliente ? " · " + esc(i.cliente) : ""}</small></div>
-        <div style="text-align:right"><b>${plural(i.plano.n_folhas, "folha", "folhas")}</b><br><small class="corte-info">${[...new Set(i.plano.folhas.map((f) => f.plt))].map(esc).join(" e ")}</small></div></li>`).join("")}</ul>
+        <div style="text-align:right"><b>${plural(i.plano.n_folhas, "folha", "folhas")}</b><br><small class="corte-info">${[...new Set(i.plano.folhas.map((f) => f.plt))].map(esc).join(" e ")}</small></div>
+        ${(S.lote.geracoes || []).length ? `<button class="mini" data-reimp="${i.id}" data-total="${i.plano.n_folhas}" title="Reimprimir uma folha que deu problema">Reimprimir folha</button>` : ""}</li>`).join("")}</ul>
       ${pend.length ? `<p class="dica">⚠ ${plural(pend.length, "pedido ainda precisa", "pedidos ainda precisam")} de atenção na etapa Conferir e não ${pend.length === 1 ? "entra" : "entram"} agora.</p>` : ""}
       <div class="linha" style="margin-top:12px"><button id="btn-gerar" class="primario grande">🖨 Gerar PDFs para imprimir</button></div>
     </div>` : `<div class="cartao vazio">Nenhum pedido pronto ainda.<br>Termine a etapa <b>Conferir</b> para liberar a impressão.</div>`;
   const bg = $("#btn-gerar"); if (bg) bg.addEventListener("click", gerarLote);
+  ligarReimprimir(el);
   const hist = (S.lote.geracoes || []).slice().reverse();
-  $("#historico").innerHTML = hist.length ? `<ul class="lista-simples">${hist.map((g) => `<li><div style="flex:1"><b>${esc(new Date(g.data).toLocaleString("pt-BR"))}</b> · ${plural(g.gerados, "PDF", "PDFs")}</div><button class="mini" data-abrir="${esc(g.pasta)}">Abrir pasta</button></li>`).join("")}</ul>` : `<p class="dica">Nenhuma ainda.</p>`;
+  $("#historico").innerHTML = hist.length ? `<ul class="lista-simples">${hist.map((g) => `<li><div style="flex:1"><b>${esc(new Date(g.data).toLocaleString("pt-BR"))}</b> · ${g.reposicao ? `🔁 reposição · ${esc(g.reposicao)}` : plural(g.gerados, "PDF", "PDFs")}</div><button class="mini" data-abrir="${esc(g.pasta)}">Abrir pasta</button></li>`).join("")}</ul>` : `<p class="dica">Nenhuma ainda.</p>`;
   $$("#historico [data-abrir]").forEach((b) => b.addEventListener("click", () => abrirPasta(b.dataset.abrir)));
+}
+/* Reposição: reimprime folha(s) de um pedido, iguais às originais, com -R na legenda (ex.: F08/10-R) */
+function ligarReimprimir(raiz) {
+  $$("[data-reimp]", raiz).forEach((b) => b.addEventListener("click", async () => {
+    const total = +b.dataset.total;
+    const resp = prompt(`Qual folha você quer reimprimir? (de 1 a ${total})\nPara mais de uma, separe por vírgula. Ex.: 3, 8`);
+    if (!resp) return;
+    const folhas = resp.split(/[,; ]+/).map((x) => parseInt(x, 10)).filter((n) => !isNaN(n));
+    const r = await tenta(() => api(`/api/lotes/${S.lote.id}/itens/${b.dataset.reimp}/reimprimir`, { method: "POST", json: { folhas } }));
+    if (!r) return;
+    const arq = `/api/arquivo?caminho=${encodeURIComponent(r.pasta + (r.pasta.includes("\\") ? "\\" : "/") + r.pdf)}`;
+    const larg = Math.max(2, String(r.total).length), num = (f) => String(f).padStart(larg, "0");
+    const caixa = document.createElement("div");
+    caixa.className = "sucesso";
+    caixa.innerHTML = `<h2>✓ Reposição pronta</h2>
+      <p>Pedido <b>${esc(r.pedido)}</b> · folha(s) <b>${r.folhas.map((f) => `F${num(f)}/${num(r.total)}-R`).join(", ")}</b>.
+      Imprima a 100% e corte com <span class="corte-info">${r.plts.map(esc).join(" e ")}</span>.</p>
+      <div class="linha"><a href="${arq}" target="_blank"><button class="primario">Abrir PDF da reposição</button></a>
+      <button data-abrir-rep>Abrir a pasta</button></div>`;
+    $("#resultado-gerar").prepend(caixa);
+    $("[data-abrir-rep]", caixa).addEventListener("click", () => abrirPasta(r.pasta));
+    caixa.scrollIntoView({ behavior: "smooth", block: "center" });
+    setLote(await api(`/api/lotes/${S.lote.id}`));
+  }));
 }
 async function abrirPasta(p) { await tenta(() => api("/api/abrir-pasta", { method: "POST", json: { caminho: p } })); }
 async function gerarLote() {
@@ -466,8 +492,10 @@ function mostrarResultado(r) {
     ${Object.values(grupos).map((ls, k) => `<div class="grupo-corte">
       <div class="cab"><span>${k + 1}. Na plotter, selecione <b>${esc(ls[0].plt)}</b></span><span>${plural(ls.reduce((t, l) => t + l.folhas_neste_plt, 0), "folha", "folhas")}</span></div>
       <ul class="lista-simples">${ls.map((l) => `<li><div style="flex:1"><b>Pedido ${esc(l.pedido)}</b> <small>· ${l.paginas === "1" ? "página 1" : "páginas " + esc(l.paginas)}${l.extras ? ` · +${fmt(l.extras)} de brinde` : ""}</small></div>
-        <a href="${arq(l.pdf)}" target="_blank"><button class="mini">Abrir PDF</button></a></li>`).join("")}</ul></div>`).join("")}`;
+        <a href="${arq(l.pdf)}" target="_blank"><button class="mini">Abrir PDF</button></a>
+        <button class="mini" data-reimp="${esc(l.item_id)}" data-total="${l.folhas_total}">Reimprimir folha</button></li>`).join("")}</ul></div>`).join("")}`;
   $("#abrir-res").addEventListener("click", () => abrirPasta(r.pasta));
+  ligarReimprimir($("#resultado-gerar"));
   $("#resultado-gerar").scrollIntoView({ behavior: "smooth" });
 }
 

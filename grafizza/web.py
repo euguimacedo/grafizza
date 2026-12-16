@@ -331,6 +331,14 @@ def gerar(lid):
     return jsonify({"tarefa": tid})
 
 
+@app.post("/api/lotes/<lid>/itens/<iid>/reimprimir")
+def reimprimir(lid, iid):
+    """Reposição de folha(s) de um pedido: PDF só com essas folhas, marcadas com -R."""
+    _lote(lid)
+    folhas = (request.get_json() or {}).get("folhas") or []
+    return jsonify(L.reimprimir(lid, iid, folhas))
+
+
 @app.get("/api/tarefas/<tid>")
 def tarefa(tid):
     t = L.TAREFAS.get(tid)
