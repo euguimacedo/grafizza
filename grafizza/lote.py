@@ -21,8 +21,12 @@ def listar() -> list:
     for p in sorted(config.sub("lotes").glob("*.json"), reverse=True):
         l = store.ler_json(p)
         if l:
+            try:
+                prontos = analisar(l)["resumo"]["prontos"] if len(out) < 30 else None
+            except Exception:  # noqa: BLE001
+                prontos = None
             out.append({"id": l["id"], "nome": l["nome"], "criado": l["criado"], "itens": len(l["itens"]),
-                        "geracoes": len(l.get("geracoes", []))})
+                        "geracoes": len(l.get("geracoes", [])), "prontos": prontos})
     return out
 
 

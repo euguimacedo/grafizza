@@ -5,9 +5,12 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmt = (n) => (n == null ? "—" : Number(n).toLocaleString("pt-BR"));
 const nomeArq = (p) => String(p || "").split(/[\\/]/).pop();
-const imgUrl = (p, lado = 160) => `/api/imagem?lado=${lado}&caminho=${encodeURIComponent(p)}`;
+const imgUrl = (p, lado = 320) => `/api/imagem?lado=${lado}&caminho=${encodeURIComponent(p)}`;
+const cm = (mm) => (mm ? `${String(mm / 10).replace(".", ",")}×${String(mm / 10).replace(".", ",")} cm` : "tamanho ?");
+const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : "");
+const plural = (n, um, varios) => `${fmt(n)} ${n === 1 ? um : varios}`;
 
-const S = { lote: null, skus: [], gabaritos: [], selecionados: new Set(), gabAtual: null };
+const S = { lote: null, skus: [], gabaritos: [], selecionados: new Set(), gabAtual: null, linhaAtiva: null, filtroArtes: "todos", filtroConf: "todos", editando: null };
 
 async function api(url, opts = {}) {
   const o = { ...opts };
@@ -24,14 +27,20 @@ function aviso(msg, erro = false) {
 }
 async function tenta(fn) { try { return await fn(); } catch (e) { aviso(e.message, true); } }
 
-/* ------------------------------------------------------------------ altura do topo (cabeçalhos de tabela fixos) */
-function ajustarTopo() { document.documentElement.style.setProperty("--topo", $("header").offsetHeight + "px"); }
-window.addEventListener("resize", ajustarTopo); setTimeout(ajustarTopo, 0);
+/* Frase simples do produto: "3×3 cm · Redondo · 100 un." */
+function fraseProduto(i) {
+  const partes = [i.tamanho_mm ? cm(i.tamanho_mm) : null, i.formato ? cap(i.formato) : null, i.unidades ? `${fmt(i.unidades)} un.` : null].filter(Boolean);
+  return partes.join(" · ") || "Produto não identificado";
+}
+function fraseKits(i) { return i.kits > 1 ? `${i.kits} kits de ${fmt(i.unidades_kit)}` : ""; }
 
-/* ------------------------------------------------------------------ abas */
+/* ------------------------------------------------------------------ navegação */
+const ETAPAS = ["importar", "artes", "conferir", "gerar"];
 function abrirAba(nome) {
   $$("nav button").forEach((b) => b.classList.toggle("ativo", b.dataset.aba === nome));
   $$(".aba").forEach((a) => a.classList.toggle("ativa", a.id === "aba-" + nome));
+  $("#menu-lista").hidden = true;
+  window.scrollTo({ top: 0 });
   if (nome === "artes") renderArtes();
   if (nome === "conferir") renderConferir();
   if (nome === "gerar") renderGerar();
@@ -39,148 +48,181 @@ function abrirAba(nome) {
   if (nome === "skus") carregarSkus();
   if (nome === "importar") carregarLotes();
 }
-$$("nav button").forEach((b) => b.addEventListener("click", () => abrirAba(b.dataset.aba)));
+$$("nav button, #menu-lista button[data-aba]").forEach((b) => b.addEventListener("click", () => {
+  if (b.dataset.aba !== "importar" && ETAPAS.includes(b.dataset.aba) && !S.lote) { aviso("Primeiro importe a planilha ou abra um lote."); return abrirAba("importar"); }
+  abrirAba(b.dataset.aba);
+}));
+$$("[data-ir]").forEach((b) => b.addEventListener("click", () => abrirAba(b.dataset.ir)));
+$("#ir-inicio").addEventListener("click", (e) => { e.preventDefault(); abrirAba("importar"); });
+$("#btn-menu").addEventListener("click", (e) => { e.stopPropagation(); $("#menu-lista").hidden = !$("#menu-lista").hidden; });
+document.addEventListener("click", (e) => { if (!e.target.closest(".menu")) $("#menu-lista").hidden = true; });
 
-function precisaLote(el) {
-  if (S.lote) return false;
-  el.innerHTML = `<p class="dica">Importe pedidos ou abra um lote salvo na etapa 1.</p>`;
-  return true;
+function atualizarPassos() {
+  const l = S.lote, it = l ? l.itens : [];
+  const feito = {
+    importar: !!l,
+    artes: !!l && it.length > 0 && it.every((i) => (i.arte || {}).status === "confirmada"),
+    conferir: !!l && it.length > 0 && it.every((i) => i.pronto),
+    gerar: !!l && (l.geracoes || []).length > 0,
+  };
+  $$("nav button").forEach((b) => b.classList.toggle("feito", !!feito[b.dataset.aba] && !b.classList.contains("ativo")));
 }
 function setLote(l) {
   S.lote = l;
-  if (l) localStorage.setItem("grafizza_lote", l.id);
-  $("#lote-atual").innerHTML = l ? `Lote: <b>${esc(l.nome)}</b> — ${l.resumo.prontos}/${l.resumo.itens} prontos` : "";
+  if (l) localStorage.setItem("grafizza_lote", l.id); else localStorage.removeItem("grafizza_lote");
+  $("#lote-atual").innerHTML = l ? `<b>${esc(l.nome)}</b> · ${l.resumo.prontos} de ${l.resumo.itens} prontos` : "";
+  atualizarPassos();
   const aba = $(".aba.ativa").id.replace("aba-", "");
   if (aba === "artes") renderArtes(); else if (aba === "conferir") renderConferir(); else if (aba === "gerar") renderGerar();
 }
 
-/* ------------------------------------------------------------------ 1. importar */
+/* ------------------------------------------------------------------ 1. pedidos */
 const zona = $("#soltar-import");
 zona.addEventListener("dragover", (e) => { e.preventDefault(); zona.classList.add("sobre"); });
 zona.addEventListener("dragleave", () => zona.classList.remove("sobre"));
 zona.addEventListener("drop", (e) => { e.preventDefault(); zona.classList.remove("sobre"); if (e.dataTransfer.files[0]) enviarPlanilha(e.dataTransfer.files[0]); });
-$("#arq-import").addEventListener("change", (e) => e.target.files[0] && enviarPlanilha(e.target.files[0]));
+$("#arq-import").addEventListener("change", (e) => { if (e.target.files[0]) enviarPlanilha(e.target.files[0]); e.target.value = ""; });
 
 let previa = null;
 async function enviarPlanilha(arquivo, linhaCab) {
   const fd = new FormData();
   if (arquivo) fd.append("arquivo", arquivo); else { fd.append("token", previa.token); fd.append("nome_arquivo", previa.nome_arquivo); }
   if (linhaCab) fd.append("linha_cabecalho", linhaCab);
-  previa = await tenta(() => api("/api/importar/previa", { method: "POST", body: fd }));
-  if (previa) renderPrevia();
+  const p = await tenta(() => api("/api/importar/previa", { method: "POST", body: fd }));
+  if (p) { previa = p; renderPrevia(); }
 }
+function lerMapeamento() { const m = {}; $$("#previa-import select[data-campo]").forEach((s) => (m[s.dataset.campo] = s.value)); return m; }
 function renderPrevia() {
   const p = previa;
   const opc = (campo) => `<select data-campo="${campo}"><option value="">— não usar —</option>${p.cabecalhos.map((c) =>
     `<option ${p.mapeamento[campo] === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>`;
   $("#previa-import").innerHTML = `
-    <h4>Prévia: ${esc(p.nome_arquivo)} <small>(${p.total_linhas} linhas)</small></h4>
-    ${p.mapeamento_salvo ? `<p class="dica">Mapeamento do último lote aplicado. Confira antes de importar.</p>` : `<p class="dica">Primeira importação: indique qual coluna corresponde a cada campo. O mapeamento será salvo.</p>`}
-    <div class="campos">
-      <label>Linha do cabeçalho <input type="number" id="linha-cab" min="1" value="${p.linha_cabecalho}"></label>
-      ${Object.entries(p.campos).map(([k, v]) => `<label>${esc(v)}${["pedido", "quantidade"].includes(k) ? " *" : ""} ${opc(k)}</label>`).join("")}
-      <label>Nome do lote <input type="text" id="nome-lote" placeholder="ex.: Shopee 16/12 manhã"></label>
-    </div>
-    <h4>Como o Grafizza vai ler</h4>
-    <div id="leitura-import" class="rolagem leitura" style="overflow:auto;max-height:320px"></div>
-    <div class="linha"><button class="primario grande" id="btn-importar">Importar ${p.total_linhas} ${p.total_linhas === 1 ? "linha" : "linhas"}</button></div>
-    <details><summary class="dica">Ver a planilha original (${p.cabecalhos.length} colunas)</summary>
-    <div class="rolagem" style="overflow:auto;max-height:360px;margin-top:10px"><table><tr>${p.cabecalhos.map((c) => `<th>${esc(c)}</th>`).join("")}</tr>
-      ${p.linhas.map((l) => `<tr>${l.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></div></details>`;
+    <div class="resultado-import">
+      <h3>📄 ${esc(p.nome_arquivo)}</h3>
+      <div id="leitura-import"></div>
+      <div class="campos" style="margin-top:12px"><label>Nome do lote (opcional) <input type="text" id="nome-lote" placeholder="ex.: Shopee manhã"></label></div>
+      <div class="linha" style="margin-top:14px"><button class="primario grande" id="btn-importar">Importar</button>
+        <button class="link" id="btn-cancelar-import">cancelar</button></div>
+      <details id="det-colunas" ${Object.keys(p.mapeamento).length < 2 ? "open" : ""}><summary class="dica">As informações saíram erradas? Ajustar colunas da planilha</summary>
+        <div class="campos" style="margin-top:10px">
+          ${Object.entries(p.campos).map(([k, v]) => `<label>${esc(v)}${["pedido", "quantidade"].includes(k) ? " *" : ""} ${opc(k)}</label>`).join("")}
+          <label>Linha do cabeçalho <input type="number" id="linha-cab" min="1" value="${p.linha_cabecalho}"></label>
+        </div>
+        <p class="dica">O Grafizza lembra dessas escolhas para os próximos lotes.</p>
+      </details>
+    </div>`;
   $("#linha-cab").addEventListener("change", (e) => enviarPlanilha(null, e.target.value));
   $$("#previa-import select[data-campo]").forEach((sel) => sel.addEventListener("change", atualizarLeitura));
-  atualizarLeitura();
+  $("#btn-cancelar-import").addEventListener("click", () => { previa = null; $("#previa-import").innerHTML = ""; });
   $("#btn-importar").addEventListener("click", async () => {
-    const mapeamento = {}; $$("#previa-import select[data-campo]").forEach((s) => (mapeamento[s.dataset.campo] = s.value));
     const l = await tenta(() => api("/api/importar/confirmar", { method: "POST", json: {
-      token: p.token, nome_arquivo: p.nome_arquivo, mapeamento, linha_cabecalho: +$("#linha-cab").value, nome: $("#nome-lote").value } }));
-    if (l) { aviso(`Lote importado: ${l.itens.length} itens.`); $("#previa-import").innerHTML = ""; setLote(l); abrirAba("artes"); }
+      token: p.token, nome_arquivo: p.nome_arquivo, mapeamento: lerMapeamento(), linha_cabecalho: +$("#linha-cab").value, nome: $("#nome-lote").value } }));
+    if (l) { aviso(`Pronto! ${plural(l.itens.length, "pedido importado", "pedidos importados")}.`); $("#previa-import").innerHTML = ""; previa = null; setLote(l); abrirAba("artes"); }
   });
+  atualizarLeitura();
 }
 async function atualizarLeitura() {
-  const mapeamento = {}; $$("#previa-import select[data-campo]").forEach((s) => (mapeamento[s.dataset.campo] = s.value));
-  const r = await tenta(() => api("/api/importar/interpretar", { method: "POST", json: { token: previa.token, mapeamento, linha_cabecalho: +$("#linha-cab").value } }));
+  const r = await tenta(() => api("/api/importar/interpretar", { method: "POST", json: { token: previa.token, mapeamento: lerMapeamento(), linha_cabecalho: +$("#linha-cab").value } }));
   const el = $("#leitura-import"); if (!r || !el) return;
-  if (r.faltando.length) { el.innerHTML = `<p class="avisos">Escolha a coluna de: ${r.faltando.map(esc).join(", ")}.</p>`; return; }
-  const st = { catalogo: `<span class="tag ok">catálogo</span>`, ok: `<span class="tag ok">tabela de SKUs</span>`, desconhecida: `<span class="tag pend">confirmar na etapa 3</span>` };
-  el.innerHTML = `<table><tr><th>Pedido</th><th>SKU</th><th>Variação</th><th>Kits</th><th>Tamanho</th><th>Formato</th><th>Por kit</th><th>Unidades</th><th>Leitura</th></tr>
-    ${r.itens.map((i) => `<tr><td><b>${esc(i.pedido)}</b></td><td>${esc(i.sku)}</td><td>${esc(i.variacao)}</td><td>${fmt(i.kits)}</td>
-      <td>${i.tamanho_mm ? `${i.tamanho_mm / 10}×${i.tamanho_mm / 10} cm` : `<span class="tag erro">?</span>`}</td>
-      <td>${i.formato ? esc(i.formato) : `<span class="tag pend">escolher</span>`}</td><td>${fmt(i.unidades_kit)}</td><td><b>${fmt(i.unidades)}</b></td>
-      <td>${st[i.regra_status] || esc(i.regra_status)}</td></tr>`).join("")}</table>
-    ${r.total > r.itens.length ? `<p class="dica">Mostrando ${r.itens.length} de ${r.total} itens.</p>` : ""}`;
+  if (r.faltando.length) {
+    el.innerHTML = `<p class="st atencao">⚠ Não encontrei a coluna de ${r.faltando.map(esc).join(" e ")}. Escolha abaixo.</p>`;
+    $("#det-colunas").open = true; $("#btn-importar").disabled = true; return;
+  }
+  $("#btn-importar").disabled = !r.total;
+  $("#btn-importar").textContent = `Importar ${plural(r.total, "pedido", "pedidos")}`;
+  const st = (i) => i.regra_status === "desconhecida" ? `<span class="st atencao">⚠ confirmar depois</span>` : !i.formato ? `<span class="st atencao">escolher formato depois</span>` : `<span class="st ok">✓ entendido</span>`;
+  el.innerHTML = `<p class="dica">Encontrei ${plural(r.total, "pedido", "pedidos")}. Veja se está certo:</p>
+    ${r.itens.map((i) => `<div class="leitura-cartao"><div><div class="pedido">Pedido ${esc(i.pedido)}</div>
+      <div class="frase">${esc(fraseProduto(i))} <small>${esc(fraseKits(i))}</small></div></div>${st(i)}</div>`).join("")}
+    ${r.total > r.itens.length ? `<p class="dica">… e mais ${r.total - r.itens.length}.</p>` : ""}`;
 }
 async function carregarLotes() {
   const ls = await tenta(() => api("/api/lotes")); if (!ls) return;
-  $("#lista-lotes").innerHTML = ls.length ? ls.map((l) => `<div class="lote-item ${S.lote && S.lote.id === l.id ? "ativo" : ""}" data-id="${l.id}">
-      <b>${esc(l.nome)}</b><br><small>${l.itens} itens · ${l.geracoes} geração(ões) · ${esc(l.criado.replace("T", " "))}</small>
-      <div class="linha"><button class="mini primario" data-abrir-lote>Abrir lote</button><button class="mini" data-excluir="${l.id}">excluir</button></div></div>`).join("") : `<p class="dica">Nenhum lote ainda.</p>`;
+  $("#lista-lotes").innerHTML = ls.length ? ls.map((l) => {
+    const pct = l.itens ? Math.round((100 * (l.prontos || 0)) / l.itens) : 0;
+    return `<div class="lote-item" data-id="${l.id}">
+      <div class="nome">${esc(l.nome)}</div>
+      <small>${plural(l.itens, "pedido", "pedidos")} · ${l.prontos ?? "?"} prontos${l.geracoes ? ` · já impresso ${l.geracoes}×` : ""}</small>
+      <div class="progresso-mini"><div style="width:${pct}%"></div></div>
+      <div class="linha"><button class="mini primario" data-abrir-lote>Abrir</button><button class="mini" data-excluir="${l.id}">Excluir</button></div></div>`;
+  }).join("") : `<div class="vazio">Nenhum lote ainda.<br>Importe a planilha ao lado para começar.</div>`;
   $$("#lista-lotes .lote-item").forEach((d) => d.addEventListener("click", async (e) => {
     if (e.target.dataset.excluir) {
-      if (confirm("Excluir este lote? (os PDFs já gerados continuam na pasta de saída)")) { await api(`/api/lotes/${e.target.dataset.excluir}`, { method: "DELETE" }); if (S.lote && S.lote.id === e.target.dataset.excluir) setLote(null); carregarLotes(); }
+      if (confirm("Excluir este lote? Os PDFs já gerados continuam na pasta.")) { await api(`/api/lotes/${e.target.dataset.excluir}`, { method: "DELETE" }); if (S.lote && S.lote.id === e.target.dataset.excluir) setLote(null); carregarLotes(); }
       return;
     }
     const l = await tenta(() => api(`/api/lotes/${d.dataset.id}`)); if (!l) return;
     setLote(l);
-    // abre na etapa que precisa de atenção: artes pendentes -> etapa 2; senão -> etapa 3
     const faltaArte = l.itens.some((i) => (i.arte || {}).status !== "confirmada");
-    aviso(`Lote "${l.nome}" aberto: ${l.resumo.prontos} de ${l.resumo.itens} itens prontos.`);
     abrirAba(faltaArte ? "artes" : "conferir");
   }));
 }
 
 /* ------------------------------------------------------------------ 2. artes */
-function tagArte(a) {
+function statusArte(a) {
   const st = (a && a.status) || "ausente";
-  const m = { confirmada: ["ok", "confirmada"], sugerida: ["pend", "sugerida — confirmar"], ambigua: ["pend", "ambígua — escolher"], ausente: ["erro", "ausente"] };
-  return `<span class="tag ${m[st][0]}">${m[st][1]}</span>${a && a.origem ? ` <small>${esc(a.origem)}</small>` : ""}`;
+  return { confirmada: `<span class="st ok">✓ Arte pronta</span>`, sugerida: `<span class="st atencao">Confirme a arte</span>`,
+    ambigua: `<span class="st atencao">Escolha a arte certa</span>`, ausente: `<span class="st erro">Falta a arte</span>` }[st];
+}
+function filtros(el, atual, opcoes, aoMudar) {
+  el.innerHTML = opcoes.map(([v, t]) => `<button data-v="${v}" class="${v === atual ? "ativo" : ""}">${t}</button>`).join("");
+  $$("button", el).forEach((b) => b.addEventListener("click", () => aoMudar(b.dataset.v)));
 }
 function renderArtes() {
-  const el = $("#tabela-artes"); if (precisaLote(el)) return;
+  const el = $("#tabela-artes"); if (!S.lote) { el.innerHTML = ""; return; }
   if (S.lote.pasta_artes && !$("#pasta-artes").value) $("#pasta-artes").value = S.lote.pasta_artes;
-  const soPend = $("#so-pendentes-artes").checked;
-  const itens = S.lote.itens.filter((i) => !soPend || (i.arte || {}).status !== "confirmada");
-  const pendArte = S.lote.itens.filter((i) => (i.arte || {}).status !== "confirmada").length;
-  el.innerHTML = `<p><b>${S.lote.itens.length - pendArte}</b> com arte confirmada · <b class="avisos">${pendArte}</b> pendentes</p>
-  <table><tr><th><input type="checkbox" id="sel-todos"></th><th>Pedido</th><th>SKU / variação</th><th>Item</th><th>Arte</th><th>Status</th><th>Candidatas / ações</th></tr>
-  ${itens.map((i) => {
+  const todos = S.lote.itens, falta = todos.filter((i) => (i.arte || {}).status !== "confirmada");
+  $("#artes-resumo").textContent = falta.length ? `Faltam ${plural(falta.length, "arte", "artes")} de ${todos.length} pedidos.` : `Todas as ${todos.length} artes estão prontas. 🎉`;
+  filtros($("#filtro-artes"), S.filtroArtes, [["todos", `Todos (${todos.length})`], ["falta", `Faltando (${falta.length})`], ["prontos", `Prontos (${todos.length - falta.length})`]], (v) => { S.filtroArtes = v; renderArtes(); });
+  const itens = todos.filter((i) => S.filtroArtes === "todos" || (S.filtroArtes === "falta") === ((i.arte || {}).status !== "confirmada"));
+  el.innerHTML = itens.length ? itens.map((i) => {
     const a = i.arte || {};
     const cands = (a.candidatos || []).filter((c) => c !== a.caminho);
-    return `<tr data-id="${i.id}" class="${a.status === "confirmada" ? "pronto" : "pendente"} ${S.linhaAtiva === i.id ? "ativa" : ""}">
-      <td><input type="checkbox" class="sel" ${S.selecionados.has(i.id) ? "checked" : ""}></td>
-      <td><b>${esc(i.pedido)}</b>${i.itens_no_pedido > 1 ? `<br><span class="tag pend">${i.itens_no_pedido} itens no pedido</span>` : ""}</td>
-      <td>${esc(i.sku)}<br><small>${esc(i.variacao)}</small></td><td>${esc(i.ident)}</td>
-      <td><div class="drop-arte" title="Arraste uma imagem aqui">${a.caminho ? `<img class="mini-img" src="${imgUrl(a.caminho)}" title="${esc(a.caminho)}">` : "solte a imagem aqui"}</div></td>
-      <td>${tagArte(a)}${a.caminho ? `<br><small>${esc(nomeArq(a.caminho))}</small>` : ""}</td>
-      <td>
-        ${a.status === "sugerida" ? `<button class="mini primario" data-confirmar="${esc(a.caminho)}">Confirmar esta arte</button>` : ""}
-        ${cands.length ? `<div class="cands">${cands.map((c) => `<figure data-escolher="${esc(c)}"><img class="mini-img" src="${imgUrl(c)}"><figcaption>${esc(nomeArq(c))}</figcaption></figure>`).join("")}</div>` : ""}
-        <div class="linha"><label class="mini"><input type="file" accept=".png,.jpg,.jpeg" hidden class="trocar"><button class="mini" type="button" onclick="this.previousElementSibling.click()">${a.caminho ? "Trocar arte…" : "Escolher arte…"}</button></label>
-        <button class="mini" type="button" data-colar title="Copie a imagem no chat da Shopee (botão direito → Copiar imagem) e clique aqui">Colar imagem</button>
-        ${a.caminho ? `<button class="mini" data-ajustar>Ajustar / prévia</button><button class="mini" data-remover>Remover</button>` : ""}</div>
-      </td></tr>`;
-  }).join("")}</table>`;
-  $("#sel-todos").addEventListener("change", (e) => { $$(".sel", el).forEach((c) => { c.checked = e.target.checked; c.dispatchEvent(new Event("change")); }); });
-  $$("tr[data-id]", el).forEach((tr) => {
-    const id = tr.dataset.id;
-    $(".sel", tr).addEventListener("change", (e) => { e.target.checked ? S.selecionados.add(id) : S.selecionados.delete(id); $("#contagem-sel").textContent = `${S.selecionados.size} selecionados`; });
-    tr.addEventListener("click", (e) => { if (!e.target.closest("button, input, figure, a")) marcarLinhaAtiva(id); });
-    $("[data-colar]", tr).addEventListener("click", () => colarDaAreaDeTransferencia(id));
-    tr.addEventListener("dragover", (e) => { e.preventDefault(); tr.classList.add("arrastando"); });
-    tr.addEventListener("dragleave", () => tr.classList.remove("arrastando"));
-    tr.addEventListener("drop", (e) => { e.preventDefault(); tr.classList.remove("arrastando"); if (e.dataTransfer.files[0]) enviarArte(id, e.dataTransfer.files[0]); });
-    $(".trocar", tr).addEventListener("change", (e) => e.target.files[0] && enviarArte(id, e.target.files[0]));
-    $$("[data-escolher]", tr).forEach((f) => f.addEventListener("click", () => escolherArte(id, f.dataset.escolher)));
-    const conf = $("[data-confirmar]", tr); if (conf) conf.addEventListener("click", () => escolherArte(id, conf.dataset.confirmar));
-    const aj = $("[data-ajustar]", tr); if (aj) aj.addEventListener("click", () => abrirEditor(id));
-    const rm = $("[data-remover]", tr); if (rm) rm.addEventListener("click", async () => setLote(await tenta(() => api(`/api/lotes/${S.lote.id}/itens/${id}/remover-arte`, { method: "POST" })) || S.lote));
+    return `<div class="pedido-cartao ${S.linhaAtiva === i.id ? "ativa" : ""}" data-id="${i.id}" title="Clique e aperte Ctrl+V para colar a arte">
+      <input type="checkbox" class="sel" title="Selecionar para usar a mesma arte" ${S.selecionados.has(i.id) ? "checked" : ""}>
+      ${a.caminho ? `<div class="miniatura"><img src="${imgUrl(a.caminho)}" alt="arte"></div>`
+        : `<div class="miniatura vazia"><div><b>Cole a arte aqui</b>clique e aperte Ctrl+V<br>ou arraste a imagem</div></div>`}
+      <div class="pedido-num">Pedido ${esc(i.pedido)}</div>
+      <div class="frase">${esc(fraseProduto(i))}${i.itens_no_pedido > 1 ? ` <small>· 1 de ${i.itens_no_pedido} itens do pedido</small>` : ""}</div>
+      <div>${statusArte(a)}</div>
+      ${a.status === "sugerida" ? `<button class="primario" data-confirmar="${esc(a.caminho)}">✓ Sim, é esta a arte</button>
+        ${cands.length ? `<button class="link" data-outras>não é esta — ver outras</button>` : ""}` : ""}
+      ${cands.length && a.status !== "confirmada" ? `<div class="cands-caixa" ${a.status === "sugerida" ? "hidden" : ""}><div class="dica">Clique na arte certa:</div>
+        <div class="cands">${cands.map((c) => `<figure data-escolher="${esc(c)}" title="${esc(nomeArq(c))}"><img src="${imgUrl(c, 160)}"></figure>`).join("")}</div></div>` : ""}
+      <div class="acoes">
+        <button class="mini" data-colar>📋 Colar</button>
+        <label><input type="file" accept=".png,.jpg,.jpeg" hidden class="trocar"><button class="mini" type="button" onclick="this.previousElementSibling.click()">${a.caminho ? "Trocar" : "Escolher arquivo"}</button></label>
+        ${a.caminho ? `<button class="mini" data-ajustar>Ver no adesivo</button>` : ""}
+      </div>
+    </div>`;
+  }).join("") : `<div class="vazio">Nada por aqui.</div>`;
+  $$(".pedido-cartao", el).forEach((card) => {
+    const id = card.dataset.id;
+    card.addEventListener("click", (e) => { if (!e.target.closest("button, input, figure, label")) marcarLinhaAtiva(id); });
+    $(".sel", card).addEventListener("change", (e) => { e.target.checked ? S.selecionados.add(id) : S.selecionados.delete(id); atualizarSelecao(); });
+    card.addEventListener("dragover", (e) => { e.preventDefault(); card.classList.add("arrastando"); });
+    card.addEventListener("dragleave", () => card.classList.remove("arrastando"));
+    card.addEventListener("drop", (e) => { e.preventDefault(); card.classList.remove("arrastando"); if (e.dataTransfer.files[0]) enviarArte(id, e.dataTransfer.files[0]); });
+    $(".trocar", card).addEventListener("change", (e) => e.target.files[0] && enviarArte(id, e.target.files[0]));
+    $("[data-colar]", card).addEventListener("click", () => colarDaAreaDeTransferencia(id));
+    $$("[data-escolher]", card).forEach((f) => f.addEventListener("click", () => escolherArte(id, f.dataset.escolher)));
+    const conf = $("[data-confirmar]", card); if (conf) conf.addEventListener("click", () => escolherArte(id, conf.dataset.confirmar));
+    const outras = $("[data-outras]", card); if (outras) outras.addEventListener("click", () => { $(".cands-caixa", card).hidden = false; outras.remove(); });
+    const aj = $("[data-ajustar]", card); if (aj) aj.addEventListener("click", () => abrirEditor(id));
   });
-  $("#contagem-sel").textContent = `${S.selecionados.size} selecionados`;
+  atualizarSelecao();
 }
-/* Colar imagem (Ctrl+V): copiar no chat da Shopee e colar na linha do pedido, sem baixar arquivo */
+function atualizarSelecao() {
+  const n = S.selecionados.size;
+  $("#barra-selecao").hidden = n < 2;
+  $("#contagem-sel").textContent = `${n} pedidos selecionados — a arte do primeiro vai para os outros.`;
+}
+$("#btn-limpar-sel").addEventListener("click", () => { S.selecionados.clear(); renderArtes(); });
+
+/* Colar imagem (Ctrl+V): copiar no chat da Shopee e colar no pedido, sem baixar arquivo */
 function marcarLinhaAtiva(id) {
   S.linhaAtiva = id;
-  $$("#tabela-artes tr[data-id]").forEach((t) => t.classList.toggle("ativa", t.dataset.id === id));
+  $$("#tabela-artes .pedido-cartao").forEach((t) => t.classList.toggle("ativa", t.dataset.id === id));
 }
 function nomeColado(id, tipo) {
   const it = S.lote.itens.find((x) => x.id === id);
@@ -197,7 +239,7 @@ async function colarDaAreaDeTransferencia(id) {
     }
     aviso("Não há imagem copiada. No chat da Shopee: botão direito na imagem → Copiar imagem.", true);
   } catch (e) {
-    aviso("O navegador não liberou a área de transferência. Clique na linha do pedido e aperte Ctrl+V.", true);
+    aviso("O navegador não liberou colar pelo botão. Clique no pedido e aperte Ctrl+V.", true);
   }
 }
 document.addEventListener("paste", (e) => {
@@ -206,21 +248,19 @@ document.addEventListener("paste", (e) => {
   const arq = [...(e.clipboardData ? e.clipboardData.files : [])].find((f) => f.type.startsWith("image/"));
   if (!arq) return;
   e.preventDefault();
-  if (!S.linhaAtiva) return aviso("Clique primeiro na linha do pedido e depois aperte Ctrl+V.", true);
+  if (!S.linhaAtiva) return aviso("Clique primeiro no pedido e depois aperte Ctrl+V.", true);
   enviarArte(S.linhaAtiva, new File([arq], nomeColado(S.linhaAtiva, arq.type), { type: arq.type }));
 });
-
 async function enviarArte(id, arquivo) {
-  if (!/\.(png|jpe?g)$/i.test(arquivo.name)) return aviso("Use PNG ou JPG/JPEG.", true);
+  if (!/\.(png|jpe?g)$/i.test(arquivo.name)) return aviso("Use imagens PNG ou JPG.", true);
   const fd = new FormData(); fd.append("arquivo", arquivo);
   const l = await tenta(() => api(`/api/lotes/${S.lote.id}/itens/${id}/arte`, { method: "POST", body: fd }));
-  if (l) { setLote(l); aviso("Arte vinculada (original preservado)."); }
+  if (l) { setLote(l); aviso("✓ Arte colocada no pedido."); }
 }
 async function escolherArte(id, caminho) {
   const l = await tenta(() => api(`/api/lotes/${S.lote.id}/itens/${id}/arte`, { method: "POST", json: { caminho } }));
   if (l) setLote(l);
 }
-$("#so-pendentes-artes").addEventListener("change", renderArtes);
 $("#btn-escolher-pasta").addEventListener("click", async () => {
   const r = await tenta(() => api("/api/escolher-pasta", { method: "POST", json: { inicial: $("#pasta-artes").value } }));
   if (r && r.pasta) $("#pasta-artes").value = r.pasta;
@@ -228,75 +268,165 @@ $("#btn-escolher-pasta").addEventListener("click", async () => {
 $("#btn-associar").addEventListener("click", async () => {
   if (!S.lote) return aviso("Abra um lote primeiro.", true);
   const l = await tenta(() => api(`/api/lotes/${S.lote.id}/associar-pasta`, { method: "POST", json: { pasta: $("#pasta-artes").value.trim() } }));
-  if (l) { const a = l.associacao; aviso(`${a.imagens} imagens: ${a.confirmadas} confirmadas, ${a.sugeridas} sugeridas, ${a.ambiguas} ambíguas, ${a.ausentes} sem arte, ${a.mantidas} mantidas.`); setLote(l); }
+  if (l) { const a = l.associacao; aviso(`Encontrei ${a.imagens} imagens: ${a.confirmadas} colocadas, ${a.sugeridas + a.ambiguas} para você confirmar, ${a.ausentes} pedidos sem arte.`); setLote(l); }
 });
 $("#btn-aplicar-mesma").addEventListener("click", async () => {
   const ids = S.lote.itens.map((i) => i.id).filter((id) => S.selecionados.has(id));
-  if (ids.length < 2) return aviso("Selecione o item com a arte (primeiro) e os itens que vão recebê-la.", true);
-  if (!confirm(`Aplicar a mesma arte a ${ids.length - 1} item(ns)? Use só quando for intencional.`)) return;
+  if (ids.length < 2) return;
+  if (!confirm(`Usar a arte do primeiro pedido selecionado nos outros ${ids.length - 1}?`)) return;
   const l = await tenta(() => api(`/api/lotes/${S.lote.id}/aplicar-arte`, { method: "POST", json: { de_item: ids[0], itens: ids.slice(1) } }));
   if (l) { S.selecionados.clear(); setLote(l); }
 });
 
 /* ------------------------------------------------------------------ 3. conferir */
-function planoHtml(i) {
-  const p = i.plano; if (!p) return "—";
-  const segs = []; p.folhas.forEach((f, k) => { const u = segs[segs.length - 1]; if (u && u.plt === f.plt) u.ate = k + 1; else segs.push({ plt: f.plt, de: k + 1, ate: k + 1 }); });
-  return `<div class="plano">Pedidas <b>${fmt(p.pedidas)}</b> · Impressas <b>${fmt(p.impressas)}</b> · Extras <b>${fmt(p.extras)}</b><br>
-    Folhas <b>${p.n_folhas || 0}</b> ${segs.map((s) => `<br><span class="plt">${esc(s.plt)}</span> pág. ${s.de === s.ate ? s.de : s.de + "–" + s.ate}`).join("")}</div>`;
+function frasePlano(i) {
+  const p = i.plano; if (!p || p.status !== "ok") return "";
+  const extras = p.extras ? ` <small>(${fmt(p.extras)} a mais para completar a folha)</small>` : "";
+  const plts = [...new Set(p.folhas.map((f) => f.plt))];
+  return `<p class="plano-frase">🖨 <b>${plural(p.n_folhas, "folha", "folhas")}</b> · ${fmt(p.impressas)} adesivos${extras}<br>
+    <span class="corte-info">Arquivo de corte: ${plts.map(esc).join(" e ")}</span></p>`;
+}
+function traduzPendencia(t) {
+  if (t.startsWith("Arte ausente")) return "Falta a arte (volte na etapa Artes).";
+  if (t.startsWith("Arte sugerida")) return "Confirme a arte na etapa Artes.";
+  if (t.startsWith("Arte ambígua")) return "Escolha a arte certa na etapa Artes.";
+  if (t.startsWith("Sem gabarito")) return "Ainda não há molde de folha para esse tamanho e formato (cadastre em Ajustes → Moldes).";
+  if (t.startsWith("Escolha o formato")) return "Escolha o formato: redondo ou quadrado.";
+  if (t.startsWith("Variação desconhecida")) return "Não entendi o produto: confirme tamanho, quantidade e formato.";
+  if (t.startsWith("Última folha")) return "A última folha não fecha: ligue “Completar a última folha” ou cadastre um molde parcial.";
+  return t;
 }
 function renderConferir() {
-  const el = $("#tabela-conferir"); if (precisaLote(el)) return;
+  const el = $("#tabela-conferir"); if (!S.lote) { el.innerHTML = ""; return; }
   $("#lote-completar").checked = !!S.lote.completar_folha;
-  const soPend = $("#so-pendentes-conf").checked;
-  const itens = S.lote.itens.filter((i) => !soPend || !i.pronto);
-  el.innerHTML = `<p><b class="" style="color:var(--ok)">${S.lote.resumo.prontos}</b> prontos · <b class="avisos">${S.lote.resumo.pendentes}</b> pendentes.
-    Itens prontos podem ser gerados mesmo com outros pendentes.</p>
-  <table><tr><th>Pedido / SKU</th><th>Arte</th><th>Kits comprados</th><th>Adesivos/kit</th><th>Unidades a produzir</th><th>Tamanho (mm)</th><th>Formato</th><th>Gabarito / PLT</th><th>Completar folha</th><th>Plano</th><th>Pendências</th></tr>
-  ${itens.map((i) => {
+  const todos = S.lote.itens, pend = todos.filter((i) => !i.pronto);
+  $("#conferir-resumo").textContent = pend.length ? `${plural(todos.length - pend.length, "pedido pronto", "pedidos prontos")} · ${plural(pend.length, "precisa", "precisam")} de atenção. Os prontos já podem ser impressos.` : `Tudo certo: ${plural(todos.length, "pedido pronto", "pedidos prontos")} para imprimir. 🎉`;
+  filtros($("#filtro-conf"), S.filtroConf, [["todos", `Todos (${todos.length})`], ["pend", `Atenção (${pend.length})`], ["ok", `Prontos (${todos.length - pend.length})`]], (v) => { S.filtroConf = v; renderConferir(); });
+  const itens = todos.filter((i) => S.filtroConf === "todos" || (S.filtroConf === "ok") === !!i.pronto);
+  const usaDemo = todos.some((i) => i.gabarito && i.gabarito.status === "demonstracao");
+  $("#aviso-demo").hidden = !usaDemo;
+  el.innerHTML = itens.length ? itens.map((i) => {
     const desconhecida = i.regra_status === "desconhecida";
-    const editFmt = i.formato_escolher || desconhecida || !i.formato;
-    return `<tr data-id="${i.id}" class="${i.pronto ? "pronto" : "pendente"}">
-    <td><b>${esc(i.pedido)}</b><br>${esc(i.sku)}<br><small>${esc(i.variacao)}</small>${i.regra_status === "catalogo" ? `<br><span class="tag ok" title="Tamanho e quantidade reconhecidos pelo catálogo">catálogo</span>` : ""}</td>
-    <td>${i.arte && i.arte.caminho ? `<img class="mini-img" src="${imgUrl(i.arte.caminho)}">` : `<span class="tag erro">sem arte</span>`}</td>
-    <td>${fmt(i.kits)}</td>
-    <td>${desconhecida ? `<input type="number" min="1" data-f="unidades_kit" value="${i.unidades_kit ?? ""}">` : fmt(i.unidades_kit)}</td>
-    <td><input type="number" min="1" data-f="unidades" value="${i.unidades ?? ""}" title="Padrão = kits × adesivos por kit"> ${i.unidades_manual ? `<br><small>manual · <a href="#" data-auto>voltar ao cálculo</a></small>` : `<br><small>${fmt(i.kits)} × ${fmt(i.unidades_kit)}</small>`}</td>
-    <td>${desconhecida ? `<input type="number" min="10" step="1" data-f="tamanho_mm" value="${i.tamanho_mm ?? ""}">` : `${i.tamanho_mm ?? "—"}`}</td>
-    <td>${editFmt ? `<select data-f="formato"><option value="">escolher…</option><option value="redondo" ${i.formato === "redondo" ? "selected" : ""}>redondo</option><option value="quadrado" ${i.formato === "quadrado" ? "selected" : ""}>quadrado</option></select>` : esc(i.formato)}
-      ${desconhecida ? `<div class="linha"><button class="mini primario" data-confirmar-var>Confirmar variação</button><label class="mini"><input type="checkbox" data-salvar-regra checked> salvar na tabela de SKUs</label></div>` : ""}</td>
-    <td>${i.gabaritos_opcoes && i.gabaritos_opcoes.length > 1 ? `<select data-f="gabarito_id">${i.gabaritos_opcoes.map((g) => `<option value="${g.id}" ${i.gabarito && i.gabarito.id === g.id ? "selected" : ""}>${esc(g.nome)}</option>`).join("")}</select>` : (i.gabarito ? esc(i.gabarito.nome) : "—")}
-      ${i.gabarito ? `<br><span class="plt">${esc(i.gabarito.plt)}</span> ${i.gabarito.status === "demonstracao" ? `<span class="tag demo">DEMO</span>` : ""}` : ""}</td>
-    <td><select data-f="completar_folha"><option value="">do lote (${S.lote.completar_folha ? "sim" : "não"})</option><option value="1" ${i.completar_folha === true ? "selected" : ""}>autorizar</option><option value="0" ${i.completar_folha === false ? "selected" : ""}>não</option></select></td>
-    <td>${planoHtml(i)}</td>
-    <td>${i.pendencias.length ? `<ul class="pend-lista">${i.pendencias.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : `<span class="tag ok">pronto</span>`}
-      ${i.avisos.length ? `<ul class="aviso-lista">${i.avisos.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}
-      ${i.gabarito ? `<button class="mini" data-ajustar>Prévia / ajustar arte</button>` : ""}</td></tr>`;
-  }).join("")}</table>`;
-  $$("tr[data-id]", el).forEach((tr) => {
-    const id = tr.dataset.id;
-    $$("[data-f]", tr).forEach((inp) => inp.addEventListener("change", async () => {
+    const precisaFormato = !desconhecida && (i.formato_escolher || !i.formato);
+    const abrirEdicao = S.editando === i.id || desconhecida;
+    return `<div class="conf-cartao ${i.pronto ? "pronto" : "pendente"}" data-id="${i.id}">
+      ${i.arte && i.arte.caminho ? `<div class="miniatura"><img src="${imgUrl(i.arte.caminho, 200)}"></div>` : `<div class="miniatura vazia">sem arte</div>`}
+      <div>
+        <div class="pedido-num">Pedido ${esc(i.pedido)}</div>
+        <div class="frase">${esc(fraseProduto(i))} <small>${esc(fraseKits(i))}</small></div>
+        ${frasePlano(i)}
+        ${precisaFormato ? `<div class="linha"><span>Formato combinado com o cliente:</span><span class="escolha">
+          <button data-formato="redondo" class="${i.formato === "redondo" ? "sel" : ""}">● Redondo</button><button data-formato="quadrado" class="${i.formato === "quadrado" ? "sel" : ""}">■ Quadrado</button></span></div>` : ""}
+        ${i.pendencias.length ? `<ul>${i.pendencias.filter((t) => !(precisaFormato && t.startsWith("Escolha o formato"))).map((t) => `<li>${esc(traduzPendencia(t))}</li>`).join("")}</ul>` : ""}
+        ${abrirEdicao ? `<div class="editar-item">
+          ${desconhecida ? `<p><b>Não reconheci "${esc(i.variacao || i.sku)}".</b> Confirme o produto:</p>` : ""}
+          <div class="campos">
+            ${desconhecida ? `<label>Tamanho (cm) <input type="number" min="1" step="0.5" data-f="tam_cm" value="${i.tamanho_mm ? i.tamanho_mm / 10 : ""}"></label>
+            <label>Adesivos por kit <input type="number" min="1" data-f="unidades_kit" value="${i.unidades_kit ?? ""}"></label>
+            <label>Formato <select data-f="formato_conf"><option value="">escolher…</option><option value="redondo" ${i.formato === "redondo" ? "selected" : ""}>Redondo</option><option value="quadrado" ${i.formato === "quadrado" ? "selected" : ""}>Quadrado</option></select></label>` : ""}
+            <label>Total a produzir <input type="number" min="1" data-f="unidades" value="${i.unidades ?? ""}"></label>
+            ${i.gabaritos_opcoes && i.gabaritos_opcoes.length > 1 ? `<label>Molde <select data-f="gabarito_id">${i.gabaritos_opcoes.map((g) => `<option value="${g.id}" ${i.gabarito && i.gabarito.id === g.id ? "selected" : ""}>${esc(g.nome)}</option>`).join("")}</select></label>` : ""}
+            <label>Última folha <select data-f="completar_folha"><option value="">igual ao lote</option><option value="1" ${i.completar_folha === true ? "selected" : ""}>completar (extras)</option><option value="0" ${i.completar_folha === false ? "selected" : ""}>não completar</option></select></label>
+          </div>
+          ${desconhecida ? `<div class="linha"><button class="primario" data-confirmar-var>Confirmar produto</button><label><input type="checkbox" data-salvar-regra checked> lembrar para os próximos pedidos</label></div>` : ""}
+          ${i.unidades_manual ? `<button class="link" data-auto>voltar ao total calculado (${fmt(i.kits)} × ${fmt(i.unidades_kit)})</button>` : ""}
+        </div>` : ""}
+      </div>
+      <div class="lado">
+        ${i.pronto ? `<span class="st ok">✓ Pronto</span>` : `<span class="st atencao">⚠ Atenção</span>`}
+        ${i.gabarito ? `<button class="mini" data-ajustar>Ver a folha</button>` : ""}
+        ${desconhecida ? "" : `<button class="link" data-editar>${abrirEdicao ? "fechar" : "editar"}</button>`}
+      </div>
+    </div>`;
+  }).join("") : `<div class="vazio">Nada por aqui.</div>`;
+  $$(".conf-cartao", el).forEach((card) => {
+    const id = card.dataset.id;
+    const salvar = async (dados) => { const l = await tenta(() => api(`/api/lotes/${S.lote.id}/itens/${id}`, { method: "PATCH", json: dados })); if (l) setLote(l); };
+    $$("[data-formato]", card).forEach((b) => b.addEventListener("click", () => salvar({ formato: b.dataset.formato })));
+    $$("[data-f]", card).forEach((inp) => inp.addEventListener("change", () => {
       const f = inp.dataset.f; let v = inp.value;
-      if (tr.querySelector("[data-confirmar-var]") && ["unidades_kit", "tamanho_mm", "formato"].includes(f)) return; // confirmado pelo botão
+      if (["tam_cm", "unidades_kit", "formato_conf"].includes(f)) return; // confirmados pelo botão
       if (f === "completar_folha") v = v === "" ? null : v === "1";
       else if (f === "unidades") v = v === "" ? null : parseInt(v, 10);
-      else if (f === "formato" || f === "gabarito_id") v = v || null;
-      const l = await tenta(() => api(`/api/lotes/${S.lote.id}/itens/${id}`, { method: "PATCH", json: { [f]: v } })); if (l) setLote(l);
+      else if (f === "gabarito_id") v = v || null;
+      salvar({ [f]: v });
     }));
-    const auto = $("[data-auto]", tr); if (auto) auto.addEventListener("click", async (e) => { e.preventDefault(); const l = await tenta(() => api(`/api/lotes/${S.lote.id}/itens/${id}`, { method: "PATCH", json: { unidades: null } })); if (l) setLote(l); });
-    const cv = $("[data-confirmar-var]", tr);
+    const auto = $("[data-auto]", card); if (auto) auto.addEventListener("click", () => salvar({ unidades: null }));
+    const ed = $("[data-editar]", card); if (ed) ed.addEventListener("click", () => { S.editando = S.editando === id ? null : id; renderConferir(); });
+    const cv = $("[data-confirmar-var]", card);
     if (cv) cv.addEventListener("click", async () => {
-      const g = (f) => (tr.querySelector(`[data-f=${f}]`) || {}).value;
+      const g = (f) => (card.querySelector(`[data-f=${f}]`) || {}).value;
+      const tam = parseFloat(String(g("tam_cm") || "").replace(",", "."));
       const l = await tenta(() => api(`/api/lotes/${S.lote.id}/itens/${id}/confirmar-variacao`, { method: "POST", json: {
-        tamanho_mm: g("tamanho_mm"), unidades_kit: g("unidades_kit"), formato: g("formato"), salvar_regra: $("[data-salvar-regra]", tr).checked } }));
-      if (l) { setLote(l); aviso("Variação confirmada."); }
+        tamanho_mm: tam ? tam * 10 : null, unidades_kit: g("unidades_kit"), formato: g("formato_conf"), salvar_regra: $("[data-salvar-regra]", card).checked } }));
+      if (l) { setLote(l); aviso("✓ Produto confirmado."); }
     });
-    const aj = $("[data-ajustar]", tr); if (aj) aj.addEventListener("click", () => abrirEditor(id));
+    const aj = $("[data-ajustar]", card); if (aj) aj.addEventListener("click", () => abrirEditor(id));
   });
 }
-$("#so-pendentes-conf").addEventListener("change", renderConferir);
 $("#lote-completar").addEventListener("change", async (e) => { const l = await tenta(() => api(`/api/lotes/${S.lote.id}`, { method: "PATCH", json: { completar_folha: e.target.checked } })); if (l) setLote(l); });
-$("#btn-reaplicar-skus").addEventListener("click", async () => { const l = await tenta(() => api(`/api/lotes/${S.lote.id}/reaplicar-skus`, { method: "POST" })); if (l) { setLote(l); aviso("Tabela de SKUs reaplicada (variações já confirmadas foram mantidas)."); } });
+
+/* ------------------------------------------------------------------ 4. imprimir */
+function renderGerar() {
+  const el = $("#resumo-gerar"); if (!S.lote) { el.innerHTML = ""; $("#historico").innerHTML = ""; return; }
+  const prontos = S.lote.itens.filter((i) => i.pronto), pend = S.lote.itens.filter((i) => !i.pronto);
+  const folhas = prontos.reduce((t, i) => t + (i.plano ? i.plano.n_folhas : 0), 0);
+  const adesivos = prontos.reduce((t, i) => t + (i.plano ? i.plano.impressas : 0), 0);
+  el.innerHTML = prontos.length ? `
+    <div class="numeros">
+      <div class="numero destaque-turq"><b>${prontos.length}</b><span>${prontos.length === 1 ? "pedido pronto" : "pedidos prontos"}</span></div>
+      <div class="numero"><b>${fmt(folhas)}</b><span>folhas SRA3</span></div>
+      <div class="numero"><b>${fmt(adesivos)}</b><span>adesivos</span></div>
+      ${pend.length ? `<div class="numero"><b>${pend.length}</b><span>ficam para depois</span></div>` : ""}
+    </div>
+    <div class="cartao">
+      <ul class="lista-simples">${prontos.map((i) => `<li><input type="checkbox" class="g-sel" value="${i.id}" checked>
+        ${i.arte && i.arte.caminho ? `<img src="${imgUrl(i.arte.caminho, 120)}" style="width:44px;height:44px;object-fit:contain;border-radius:8px;border:1px solid var(--linha)">` : ""}
+        <div style="flex:1"><b>Pedido ${esc(i.pedido)}</b><br><small>${esc(fraseProduto(i))}</small></div>
+        <div style="text-align:right"><b>${plural(i.plano.n_folhas, "folha", "folhas")}</b><br><small class="corte-info">${[...new Set(i.plano.folhas.map((f) => f.plt))].map(esc).join(" e ")}</small></div></li>`).join("")}</ul>
+      ${pend.length ? `<p class="dica">⚠ ${plural(pend.length, "pedido ainda precisa", "pedidos ainda precisam")} de atenção na etapa Conferir e não ${pend.length === 1 ? "entra" : "entram"} agora.</p>` : ""}
+      <div class="linha" style="margin-top:12px"><button id="btn-gerar" class="primario grande">🖨 Gerar PDFs para imprimir</button></div>
+    </div>` : `<div class="cartao vazio">Nenhum pedido pronto ainda.<br>Termine a etapa <b>Conferir</b> para liberar a impressão.</div>`;
+  const bg = $("#btn-gerar"); if (bg) bg.addEventListener("click", gerarLote);
+  const hist = (S.lote.geracoes || []).slice().reverse();
+  $("#historico").innerHTML = hist.length ? `<ul class="lista-simples">${hist.map((g) => `<li><div style="flex:1"><b>${esc(new Date(g.data).toLocaleString("pt-BR"))}</b> · ${plural(g.gerados, "PDF", "PDFs")}</div><button class="mini" data-abrir="${esc(g.pasta)}">Abrir pasta</button></li>`).join("")}</ul>` : `<p class="dica">Nenhuma ainda.</p>`;
+  $$("#historico [data-abrir]").forEach((b) => b.addEventListener("click", () => abrirPasta(b.dataset.abrir)));
+}
+async function abrirPasta(p) { await tenta(() => api("/api/abrir-pasta", { method: "POST", json: { caminho: p } })); }
+async function gerarLote() {
+  const ids = $$(".g-sel").filter((c) => c.checked).map((c) => c.value);
+  if (!ids.length) return aviso("Marque pelo menos um pedido.", true);
+  $("#btn-gerar").disabled = true; $("#progresso").hidden = false; $("#resultado-gerar").innerHTML = "";
+  const t = await tenta(() => api(`/api/lotes/${S.lote.id}/gerar`, { method: "POST", json: { itens: ids } }));
+  if (!t) { $("#btn-gerar").disabled = false; return; }
+  const passo = async () => {
+    const st = await api(`/api/tarefas/${t.tarefa}`);
+    $("#progresso .barra div").style.width = (st.total ? (100 * st.feito) / st.total : 3) + "%";
+    $("#progresso span").textContent = st.status === "rodando" ? `Gerando ${st.feito} de ${st.total || "?"}…` : "";
+    if (st.status === "rodando") return setTimeout(passo, 400);
+    $("#progresso").hidden = true;
+    if (st.status === "erro") return aviso(st.msg, true);
+    setLote(await api(`/api/lotes/${S.lote.id}`));
+    mostrarResultado(st.resultado);
+  };
+  passo();
+}
+function mostrarResultado(r) {
+  const grupos = {}; r.linhas.forEach((l) => ((grupos[l.plt + "|" + l.gabarito] ||= []).push(l)));
+  const arq = (n) => `/api/arquivo?caminho=${encodeURIComponent(r.pasta + (r.pasta.includes("\\") ? "\\" : "/") + n)}`;
+  $("#resultado-gerar").innerHTML = `
+    <div class="sucesso"><h2>✓ Pronto! ${plural(r.gerados, "PDF gerado", "PDFs gerados")}</h2>
+      <p>Imprima a <b>100% (tamanho real)</b> na Konica. Depois, na plotter, selecione no U Disk o arquivo de corte indicado em cada grupo.</p>
+      <div class="linha"><button class="primario" id="abrir-res">📂 Abrir a pasta dos PDFs</button>
+        <a href="${arq("lista_producao.pdf")}" target="_blank"><button>Lista para imprimir</button></a></div></div>
+    ${r.erros.length ? `<div class="cartao"><b class="erros">Não consegui gerar:</b><ul>${r.erros.map((e) => `<li>Pedido ${esc(e.pedido)}: ${esc(e.erro)}</li>`).join("")}</ul></div>` : ""}
+    ${Object.values(grupos).map((ls, k) => `<div class="grupo-corte">
+      <div class="cab"><span>${k + 1}. Na plotter, selecione <b>${esc(ls[0].plt)}</b></span><span>${plural(ls.reduce((t, l) => t + l.folhas_neste_plt, 0), "folha", "folhas")}</span></div>
+      <ul class="lista-simples">${ls.map((l) => `<li><div style="flex:1"><b>Pedido ${esc(l.pedido)}</b> <small>· ${l.paginas === "1" ? "página 1" : "páginas " + esc(l.paginas)}${l.extras ? ` · ${fmt(l.extras)} extras` : ""}</small></div>
+        <a href="${arq(l.pdf)}" target="_blank"><button class="mini">Abrir PDF</button></a></li>`).join("")}</ul></div>`).join("")}`;
+  $("#abrir-res").addEventListener("click", () => abrirPasta(r.pasta));
+  $("#resultado-gerar").scrollIntoView({ behavior: "smooth" });
+}
 
 /* ------------------------------------------------------------------ editor de arte + prévia da folha */
 const ED = { item: null, img: null, aj: null, gab: null, pagina: 1, total: 1, gotas: false };
@@ -306,7 +436,7 @@ async function abrirEditor(id) {
   const i = S.lote.itens.find((x) => x.id === id);
   ED.item = i; ED.gab = gabDoItem(i); ED.pagina = 1;
   ED.aj = Object.assign({ modo: "cor", cor: "#ffffff", encaixe: "conter", zoom: 1, dx: 0, dy: 0 }, i.ajuste || {});
-  $("#modal-titulo").textContent = `Pedido ${i.pedido} — ${i.sku} ${i.variacao ? "· " + i.variacao : ""}`;
+  $("#modal-titulo").textContent = `Pedido ${i.pedido} · ${fraseProduto(i)}`;
   $("#modal").hidden = false;
   ED.img = null;
   if (i.arte && i.arte.caminho) {
@@ -383,13 +513,13 @@ $("#aj-centro").addEventListener("click", () => { ED.aj.dx = 0; ED.aj.dy = 0; ED
 async function atualizarFolha() {
   const i = ED.item; if (!i.gabarito) { $("#img-folha").removeAttribute("src"); return; }
   const url = `/api/lotes/${S.lote.id}/itens/${i.id}/previa.png?pagina=${ED.pagina}&largura=1100&ajuste=${encodeURIComponent(JSON.stringify(ED.aj))}`;
-  $("#folha-plt").textContent = "gerando prévia…";
+  $("#folha-plt").textContent = "montando a folha…";
   const r = await fetch(url);
   if (!r.ok) { $("#folha-plt").textContent = "sem prévia"; return; }
   ED.total = +(r.headers.get("X-Total-Paginas") || 1);
   $("#img-folha").src = URL.createObjectURL(await r.blob());
   $("#pg-num").textContent = ` folha ${ED.pagina} de ${ED.total} `;
-  $("#folha-plt").textContent = "PLT: " + (r.headers.get("X-PLT") || i.gabarito.plt) + (i.gabarito.status === "demonstracao" ? "  (DEMONSTRAÇÃO)" : "");
+  $("#folha-plt").textContent = "Arquivo de corte: " + (r.headers.get("X-PLT") || i.gabarito.plt) + (i.gabarito.status === "demonstracao" ? " (molde de exemplo)" : "");
 }
 $("#pg-ant").addEventListener("click", () => { if (ED.pagina > 1) { ED.pagina--; atualizarFolha(); } });
 $("#pg-prox").addEventListener("click", () => { if (ED.pagina < ED.total) { ED.pagina++; atualizarFolha(); } });
@@ -398,51 +528,6 @@ $("#btn-salvar-ajuste").addEventListener("click", async () => {
   if (l) { setLote(l); ED.item = l.itens.find((x) => x.id === ED.item.id); aviso("Ajuste salvo."); atualizarFolha(); }
 });
 $("#modal-fechar").addEventListener("click", () => { $("#modal").hidden = true; });
-
-/* ------------------------------------------------------------------ 4. gerar */
-function renderGerar() {
-  const el = $("#resumo-gerar"); if (precisaLote(el)) { $("#historico").innerHTML = ""; return; }
-  const prontos = S.lote.itens.filter((i) => i.pronto), pend = S.lote.itens.filter((i) => !i.pronto);
-  const folhas = prontos.reduce((t, i) => t + (i.plano ? i.plano.n_folhas : 0), 0);
-  el.innerHTML = `<p><b>${prontos.length}</b> itens prontos (${folhas} folhas) · <b class="avisos">${pend.length}</b> pendentes (não serão gerados).</p>
-    <table><tr><th><input type="checkbox" id="g-todos" checked></th><th>Pedido</th><th>SKU</th><th>Gabarito</th><th>PLT</th><th>Folhas</th><th>Pedidas</th><th>Impressas</th><th>Extras</th></tr>
-    ${prontos.map((i) => `<tr><td><input type="checkbox" class="g-sel" value="${i.id}" checked></td><td>${esc(i.pedido)}</td><td>${esc(i.sku)}</td><td>${esc(i.gabarito.nome)}</td>
-      <td>${[...new Set(i.plano.folhas.map((f) => f.plt))].map((p) => `<span class="plt">${esc(p)}</span>`).join(" ")}</td><td>${i.plano.n_folhas}</td><td>${fmt(i.plano.pedidas)}</td><td>${fmt(i.plano.impressas)}</td><td>${fmt(i.plano.extras)}</td></tr>`).join("")}</table>
-    ${pend.length ? `<h4>Pendentes</h4><ul class="pend-lista">${pend.map((i) => `<li><b>${esc(i.pedido)}</b> ${esc(i.sku)}: ${esc(i.pendencias.join(" · "))}</li>`).join("")}</ul>` : ""}`;
-  $("#g-todos").addEventListener("change", (e) => $$(".g-sel").forEach((c) => (c.checked = e.target.checked)));
-  $("#btn-gerar").disabled = !prontos.length;
-  $("#historico").innerHTML = (S.lote.geracoes || []).slice().reverse().map((g) => `<div class="lote-item"><b>${esc(g.data.replace("T", " "))}</b> — ${g.gerados} PDF(s)<br>
-    <small>${esc(g.pasta)}</small><br><button class="mini" data-abrir="${esc(g.pasta)}">Abrir pasta</button></div>`).join("") || `<p class="dica">Nenhuma geração ainda.</p>`;
-  $$("#historico [data-abrir]").forEach((b) => b.addEventListener("click", () => abrirPasta(b.dataset.abrir)));
-}
-async function abrirPasta(p) { await tenta(() => api("/api/abrir-pasta", { method: "POST", json: { caminho: p } })); }
-$("#btn-gerar").addEventListener("click", async () => {
-  const ids = $$(".g-sel").filter((c) => c.checked).map((c) => c.value);
-  if (!ids.length) return aviso("Selecione ao menos um item.", true);
-  $("#btn-gerar").disabled = true; $("#progresso").hidden = false; $("#resultado-gerar").innerHTML = "";
-  const t = await tenta(() => api(`/api/lotes/${S.lote.id}/gerar`, { method: "POST", json: { itens: ids } }));
-  if (!t) { $("#btn-gerar").disabled = false; return; }
-  const passo = async () => {
-    const st = await api(`/api/tarefas/${t.tarefa}`);
-    $("#progresso .barra div").style.width = (st.total ? (100 * st.feito) / st.total : 3) + "%";
-    $("#progresso span").textContent = `${st.feito}/${st.total || "?"} — ${st.msg}`;
-    if (st.status === "rodando") return setTimeout(passo, 400);
-    $("#btn-gerar").disabled = false;
-    if (st.status === "erro") return aviso(st.msg, true);
-    mostrarResultado(st.resultado); setLote(await api(`/api/lotes/${S.lote.id}`));
-  };
-  passo();
-});
-function mostrarResultado(r) {
-  const grupos = {}; r.linhas.forEach((l) => ((grupos[l.gabarito + "|" + l.plt] ||= []).push(l)));
-  const arq = (n) => `/api/arquivo?caminho=${encodeURIComponent(r.pasta + (r.pasta.includes("\\") ? "\\" : "/") + n)}`;
-  $("#resultado-gerar").innerHTML = `<h4>${r.gerados} PDF(s) gerados</h4><p><small>${esc(r.pasta)}</small></p>
-    <div class="linha"><button class="primario" id="abrir-res">Abrir pasta</button><a href="${arq("lista_producao.pdf")}" target="_blank">Lista de produção (PDF)</a> · <a href="${arq("lista_producao.xlsx")}">Lista (Excel)</a></div>
-    ${r.erros.length ? `<ul class="pend-lista">${r.erros.map((e) => `<li>${esc(e.pedido)}: ${esc(e.erro)}</li>`).join("")}</ul>` : ""}
-    ${Object.values(grupos).map((ls) => `<div class="grupo-gab">${esc(ls[0].gabarito)} — PLT <span class="plt">${esc(ls[0].plt)}</span> — ${ls.reduce((t, l) => t + l.folhas_neste_plt, 0)} folha(s)</div>
-      <table><tr><th>PDF</th><th>Páginas</th><th>Pedido</th><th>SKU</th><th>Pedida</th><th>Impressa</th><th>Extras</th></tr>${ls.map((l) => `<tr><td><a href="${arq(l.pdf)}" target="_blank">${esc(l.pdf)}</a>${l.varios_plts ? ` <span class="tag pend">vários PLTs</span>` : ""}</td><td>${esc(l.paginas)}</td><td>${esc(l.pedido)}</td><td>${esc(l.sku)}</td><td>${fmt(l.qtd_pedida)}</td><td>${fmt(l.qtd_impressa)}</td><td>${fmt(l.extras)}</td></tr>`).join("")}</table>`).join("")}`;
-  $("#abrir-res").addEventListener("click", () => abrirPasta(r.pasta));
-}
 
 /* ------------------------------------------------------------------ SKUs */
 async function carregarSkus() { S.skus = (await tenta(() => api("/api/skus"))) || []; renderSkus(); carregarCatalogo(); }
@@ -494,7 +579,7 @@ async function carregarGabaritos() {
   S.gabaritos = (await tenta(() => api("/api/gabaritos"))) || [];
   const st = { demonstracao: "demo", em_validacao: "pend", validado: "ok" };
   $("#lista-gabaritos").innerHTML = S.gabaritos.map((g) => `<div class="gab-item ${S.gabAtual === g.id ? "ativo" : ""}" data-id="${g.id}">
-    <b>${esc(g.nome)}</b> <span class="tag ${st[g.status]}">${g.status.replace("_", " ")}</span><br>
+    <b>${esc(g.nome)}</b> <span class="tag ${st[g.status]}">${({ demonstracao: "exemplo", em_validacao: "em teste", validado: "validado" })[g.status] || g.status}</span><br>
     <small>${g.capacidade} posições · ${g.corte_mm.largura}×${g.corte_mm.altura} mm ${g.formato} · ${g.tipo}</small><br><span class="plt">${esc(g.plt || "sem PLT")}</span>
     ${g.validacao.erros.length ? `<span class="tag erro">${g.validacao.erros.length} erro(s)</span>` : ""}</div>`).join("");
   $$(".gab-item").forEach((d) => d.addEventListener("click", () => { S.gabAtual = d.dataset.id; carregarGabaritos(); }));
@@ -506,7 +591,7 @@ function formGab(g) {
     corte_mm: { largura: 40, altura: 40 }, sangria_mm: 1, plt: "", camada_base: "acima", posicoes: [], legenda: { x: 160, y: 444, largura: 150, altura: 5, fonte_pt: 7, rotacao: 0, destacavel: false }, observacoes: "" };
   const lg = n.legenda || { x: "", y: "", largura: "", altura: "", fonte_pt: 7, rotacao: 0, destacavel: false };
   const sel = (id, ops, v) => `<select id="${id}">${ops.map(([a, b]) => `<option value="${a}" ${String(v) === String(a) ? "selected" : ""}>${b}</option>`).join("")}</select>`;
-  $("#titulo-form-gab").textContent = g ? `Gabarito: ${g.nome}` : "Novo gabarito";
+  $("#titulo-form-gab").textContent = g ? `Molde: ${g.nome}` : "Novo molde";
   $("#form-gab").innerHTML = `
   <fieldset><legend>Identificação</legend><div class="campos">
     <label>Nome <input type="text" id="g-nome" value="${esc(n.nome)}" placeholder="SRA3 4×4 quadrado 70 (folha cheia)"></label>
@@ -596,7 +681,7 @@ $("#btn-recriar-demo").addEventListener("click", async () => { await tenta(() =>
 $("#btn-encerrar").addEventListener("click", async () => {
   if (!confirm("Fechar o Grafizza? Tudo já está salvo. Para abrir de novo, use o atalho Grafizza.")) return;
   await fetch("/api/encerrar", { method: "POST" }).catch(() => {});
-  document.body.innerHTML = `<div style="padding:60px;text-align:center;font:18px Segoe UI,sans-serif"><b style="color:#e0006c;font-size:28px">Grafizza</b><p>Programa encerrado. Pode fechar esta aba.</p><p style="color:#666">Para abrir de novo, use o atalho <b>Grafizza</b> na Área de Trabalho, no Menu Iniciar ou na pasta da automação.</p></div>`;
+  document.body.innerHTML = `<div style="padding:60px;text-align:center;font:18px Segoe UI,sans-serif"><img src="/static/img/logo.png" style="height:120px"><p>Programa encerrado. Pode fechar esta aba.</p><p style="color:#666">Para abrir de novo, use o atalho <b>Grafizza</b> na Área de Trabalho, no Menu Iniciar ou na pasta da automação.</p></div>`;
 });
 
 /* ------------------------------------------------------------------ versão e atualização */
@@ -627,6 +712,6 @@ $("#btn-atualizar").addEventListener("click", async () => {
   if (est && est.config.ultima_pasta_artes) $("#pasta-artes").value = est.config.ultima_pasta_artes;
   const ult = localStorage.getItem("grafizza_lote");
   if (ult && est && est.lotes.some((l) => l.id === ult)) setLote(await api(`/api/lotes/${ult}`));
-  carregarLotes();
+  abrirAba("importar");
   mostrarVersao();
 })();

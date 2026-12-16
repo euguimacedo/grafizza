@@ -4,44 +4,58 @@
 <meta charset="utf-8">
 <title>Grafizza — Produção de Adesivos</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="/static/style.css">
 <link rel="icon" href="/favicon.ico">
+<link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
 <header>
-  <div class="marca"><b>Grafizza</b> <span>Produção de Adesivos</span></div>
-  <nav id="passos">
-    <button data-aba="importar" class="ativo"><i>1</i> Importar pedidos</button>
-    <button data-aba="artes"><i>2</i> Vincular artes</button>
-    <button data-aba="conferir"><i>3</i> Conferir prévia e quantidades</button>
-    <button data-aba="gerar"><i>4</i> Gerar lote</button>
-    <span class="sep"></span>
-    <button data-aba="gabaritos">Gabaritos</button>
-    <button data-aba="skus">Catálogo e SKUs</button>
+  <a class="marca" href="#" id="ir-inicio" title="Início"><img src="/static/img/icone.png" alt=""><img src="/static/img/marca.png" alt="grafizza" class="palavra"></a>
+  <nav id="passos" aria-label="Etapas">
+    <button data-aba="importar"><i>1</i><span>Pedidos</span></button>
+    <b class="trilho"></b>
+    <button data-aba="artes"><i>2</i><span>Artes</span></button>
+    <b class="trilho"></b>
+    <button data-aba="conferir"><i>3</i><span>Conferir</span></button>
+    <b class="trilho"></b>
+    <button data-aba="gerar"><i>4</i><span>Imprimir</span></button>
   </nav>
   <div class="direita">
-  <div id="lote-atual"></div>
-    <small id="versao" title=""></small>
-    <button id="btn-atualizar" title="Procura uma versão nova do Grafizza">Verificar atualização</button>
-    <button id="btn-encerrar" title="Encerra o Grafizza (os dados ficam salvos)">Fechar programa</button>
+    <span id="lote-atual"></span>
+    <div class="menu">
+      <button id="btn-menu" class="icone-btn" title="Ajustes" aria-haspopup="true">⚙︎ <span>Ajustes</span></button>
+      <div id="menu-lista" hidden>
+        <button data-aba="gabaritos">Moldes de folha (gabaritos)</button>
+        <button data-aba="skus">Catálogo de produtos</button>
+        <hr>
+        <button id="btn-atualizar">Verificar atualização</button>
+        <small id="versao"></small>
+        <hr>
+        <button id="btn-encerrar">Fechar o programa</button>
+      </div>
+    </div>
   </div>
 </header>
 
 <main>
-<!-- 1. IMPORTAR ------------------------------------------------------------>
+<!-- 1. PEDIDOS ------------------------------------------------------------->
 <section id="aba-importar" class="aba ativa">
-  <div class="cols">
-    <div class="painel">
-      <h2>Importar pedidos</h2>
-      <p class="dica">Excel (.xlsx) exportado do UpSeller ou CSV. Os IDs são lidos como texto (zeros iniciais preservados).</p>
+  <div class="boas-vindas">
+    <h1>Olá! Vamos produzir?</h1>
+    <p>Comece um lote novo com a planilha do UpSeller ou continue um lote que já está em andamento.</p>
+  </div>
+  <div class="inicio-grade">
+    <div class="cartao grande">
+      <h2>Novo lote</h2>
       <label class="soltar" id="soltar-import">
         <input type="file" id="arq-import" accept=".xlsx,.xlsm,.csv,.txt" hidden>
-        <span>Arraste a planilha aqui ou <u>clique para escolher</u></span>
+        <span class="soltar-icone">⬆</span>
+        <b>Arraste aqui a planilha do UpSeller</b>
+        <span>ou <u>clique para escolher o arquivo</u> (.xlsx ou .csv)</span>
       </label>
       <div id="previa-import"></div>
     </div>
-    <div class="painel estreito">
-      <h2>Lotes salvos</h2>
+    <div class="cartao">
+      <h2>Continuar um lote</h2>
       <div id="lista-lotes"></div>
     </div>
   </div>
@@ -49,134 +63,130 @@
 
 <!-- 2. ARTES --------------------------------------------------------------->
 <section id="aba-artes" class="aba">
-  <div class="painel">
-    <h2>Vincular artes</h2>
-    <div class="linha">
-      <input type="text" id="pasta-artes" placeholder="Pasta onde ficam as artes baixadas do chat da Shopee (ex.: C:\Users\...\Downloads\Artes)" style="flex:1">
-      <button id="btn-escolher-pasta">Escolher pasta…</button>
-      <button id="btn-associar" class="primario">Buscar artes na pasta</button>
-    </div>
-    <p class="dica">Busca pelo ID exato do pedido no nome do arquivo ou da subpasta e, quando houver, pelo SKU ou identificador do item.
-      Pedidos com mais de um item, várias imagens candidatas ou associação incerta ficam <b>pendentes</b> até você confirmar.
-      Você também pode <b>arrastar uma imagem</b> (PNG/JPG) para a linha do item.</p>
-    <p class="destaque">Arte enviada no chat da Shopee: clique com o botão direito na imagem → <b>Copiar imagem</b>; aqui, clique na linha do pedido e aperte <b>Ctrl+V</b>
-      (ou use o botão <b>Colar imagem</b> da linha). Não precisa baixar o arquivo.</p>
-    <div class="linha" id="barra-selecao">
-      <span id="contagem-sel">0 selecionados</span>
-      <button id="btn-aplicar-mesma">Aplicar a arte do primeiro selecionado aos demais</button>
-      <label><input type="checkbox" id="so-pendentes-artes"> Mostrar só pendentes</label>
-    </div>
-    <div id="tabela-artes"></div>
+  <div class="titulo-etapa">
+    <div><h1>Artes dos clientes</h1><p id="artes-resumo"></p></div>
+    <div class="filtros" id="filtro-artes"></div>
   </div>
+  <div class="como-fazer">
+    <div><span>1</span><p>No chat da Shopee, clique com o <b>botão direito</b> na imagem e em <b>Copiar imagem</b></p></div>
+    <div><span>2</span><p>Aqui, <b>clique no pedido</b></p></div>
+    <div><span>3</span><p>Aperte <b>Ctrl + V</b></p></div>
+    <details class="mais">
+      <summary>Outras formas</summary>
+      <p>Você também pode <b>arrastar o arquivo</b> da imagem para o pedido, ou buscar várias artes numa pasta
+        (o nome do arquivo precisa ter o número do pedido):</p>
+      <div class="linha">
+        <input type="text" id="pasta-artes" placeholder="Pasta das artes, ex.: C:\Users\...\Downloads\Artes" style="flex:1">
+        <button id="btn-escolher-pasta">Escolher pasta…</button>
+        <button id="btn-associar">Buscar nessa pasta</button>
+      </div>
+    </details>
+  </div>
+  <div id="barra-selecao" hidden>
+    <span id="contagem-sel"></span>
+    <button id="btn-aplicar-mesma" class="primario">Usar a mesma arte nos selecionados</button>
+    <button id="btn-limpar-sel">Cancelar</button>
+  </div>
+  <div id="tabela-artes" class="grade-cartoes"></div>
+  <div class="rodape-etapa"><button class="primario grande" data-ir="conferir">Continuar: conferir →</button></div>
 </section>
 
 <!-- 3. CONFERIR ------------------------------------------------------------>
 <section id="aba-conferir" class="aba">
-  <div class="painel">
-    <h2>Conferir prévia e quantidades</h2>
-    <div class="linha">
-      <label class="destaque"><input type="checkbox" id="lote-completar"> Autorizar completar a última folha com a mesma arte (extras) para todo o lote</label>
-      <button id="btn-reaplicar-skus">Reaplicar tabela de SKUs</button>
-      <label><input type="checkbox" id="so-pendentes-conf"> Mostrar só pendentes</label>
-    </div>
-    <div id="tabela-conferir"></div>
+  <div class="titulo-etapa">
+    <div><h1>Conferir antes de imprimir</h1><p id="conferir-resumo"></p></div>
+    <div class="filtros" id="filtro-conf"></div>
   </div>
+  <label class="interruptor">
+    <input type="checkbox" id="lote-completar"><span class="chave"></span>
+    <span><b>Completar a última folha</b> com a mesma arte (o cliente recebe alguns adesivos a mais)</span>
+  </label>
+  <div id="aviso-demo" class="faixa-demo" hidden>🧪 Alguns pedidos estão usando o <b>molde de exemplo</b>. Serve para testar; para produzir, cadastre o seu molde real em <b>Ajustes → Moldes de folha</b>.</div>
+  <div id="tabela-conferir" class="lista-cartoes"></div>
+  <div class="rodape-etapa"><button class="primario grande" data-ir="gerar">Continuar: imprimir →</button></div>
 </section>
 
-<!-- 4. GERAR --------------------------------------------------------------->
+<!-- 4. IMPRIMIR ------------------------------------------------------------>
 <section id="aba-gerar" class="aba">
-  <div class="cols">
-    <div class="painel">
-      <h2>Gerar lote</h2>
-      <div id="resumo-gerar"></div>
-      <div class="linha">
-        <button id="btn-gerar" class="primario grande">Gerar PDFs dos itens prontos</button>
-      </div>
-      <div id="progresso" hidden><div class="barra"><div></div></div><span></span></div>
-      <div id="resultado-gerar"></div>
-    </div>
-    <div class="painel estreito">
-      <h2>Gerações anteriores</h2>
-      <p class="dica">Cada geração vai para uma pasta nova; nada é sobrescrito.</p>
-      <div id="historico"></div>
-    </div>
-  </div>
+  <div class="titulo-etapa"><div><h1>Gerar arquivos para imprimir</h1><p>Os PDFs saem prontos para a Konica, um por pedido, junto com a lista de corte.</p></div></div>
+  <div id="resumo-gerar"></div>
+  <div id="progresso" hidden><div class="barra"><div></div></div><span></span></div>
+  <div id="resultado-gerar"></div>
+  <details class="cartao historico-caixa"><summary>Gerações anteriores</summary><div id="historico"></div></details>
 </section>
 
-<!-- GABARITOS --------------------------------------------------------------->
+<!-- MOLDES (GABARITOS) ------------------------------------------------------>
 <section id="aba-gabaritos" class="aba">
+  <div class="titulo-etapa"><div><h1>Moldes de folha</h1>
+    <p>Cada molde é o layout validado no Corel: onde cada adesivo fica na folha e qual arquivo de corte (PLT) usar na plotter.</p></div></div>
   <div class="cols">
-    <div class="painel estreito">
-      <h2>Gabaritos</h2>
+    <div class="cartao estreito">
       <div id="lista-gabaritos"></div>
-      <div class="linha"><button id="btn-novo-gab" class="primario">Novo gabarito</button>
-        <button id="btn-recriar-demo">Recriar demonstração</button></div>
+      <div class="linha"><button id="btn-novo-gab" class="primario">+ Novo molde</button>
+        <button id="btn-recriar-demo">Recriar exemplo</button></div>
     </div>
-    <div class="painel">
-      <h2 id="titulo-form-gab">Gabarito</h2>
+    <div class="cartao">
+      <h2 id="titulo-form-gab">Molde</h2>
       <form id="form-gab" autocomplete="off"></form>
     </div>
   </div>
 </section>
 
-<!-- SKUS ------------------------------------------------------------------->
+<!-- CATÁLOGO ---------------------------------------------------------------->
 <section id="aba-skus" class="aba">
-  <div class="painel">
-    <h2>Catálogo</h2>
-    <p class="dica">Variações com tamanho e quantidade do catálogo (ex.: <i>"4x4 cm Redondo - 100 unidades"</i>) são reconhecidas sozinhas, sem cadastrar SKU.
-      Se o formato não estiver na variação, você escolhe na linha do item. Variações fora do catálogo pedem confirmação na prévia do lote.</p>
+  <div class="titulo-etapa"><div><h1>Catálogo de produtos</h1>
+    <p>Tamanhos e quantidades que você vende. Pedidos dentro do catálogo são entendidos sozinhos.</p></div></div>
+  <div class="cartao">
     <div class="campos">
       <label>Tamanhos (mm, separados por vírgula) <input type="text" id="cat-tam"></label>
       <label>Quantidades por kit <input type="text" id="cat-qtd"></label>
       <label>Formatos <span class="linha"><label><input type="checkbox" id="cat-red"> redondo</label><label><input type="checkbox" id="cat-qua"> quadrado</label></span></label>
       <label>&nbsp;<button id="btn-salvar-cat" class="primario">Salvar catálogo</button></label>
     </div>
-    <p class="destaque"><label><input type="checkbox" id="cat-extras"> <b>Extras por padrão:</b> em lotes novos, completar a última folha com a mesma arte
-      (o cliente recebe alguns adesivos a mais). Dá para desligar por lote ou por pedido na etapa 3.</label></p>
-    <h4>Cobertura do catálogo pelos gabaritos</h4>
-    <p class="dica">Para 1 kit de cada quantidade: folhas cheias + a sobra. <span class="tag ok">exata</span> sai sem extras;
-      <span class="tag pend">falta parcial</span> precisa de um gabarito parcial com PLT próprio ou de autorização para completar a folha (extras).</p>
+    <label class="interruptor"><input type="checkbox" id="cat-extras"><span class="chave"></span>
+      <span><b>Extras por padrão:</b> em lotes novos, completar a última folha com a mesma arte</span></label>
+    <h3>O que cada tamanho e quantidade precisa</h3>
+    <p class="dica">Para 1 kit: quantas folhas cheias e quanto sobra. Sobra = folha completada com extras (padrão) ou um molde parcial com outro PLT.</p>
     <div id="cobertura"></div>
   </div>
-  <div class="painel">
-    <h2>Tabela de SKUs</h2>
-    <p class="dica">Variação em branco = vale para qualquer variação do SKU. Formato: <b>da variação</b> lê "redondo/quadrado" do texto da variação;
-      <b>escolher na linha</b> serve para formatos combinados no chat. Unidades a produzir = kits comprados × adesivos por kit.</p>
+  <details class="cartao">
+    <summary>Exceções por SKU (avançado)</summary>
+    <p class="dica">Use só para SKUs que fogem do catálogo. Variação em branco vale para qualquer variação do SKU.</p>
     <div id="tabela-skus"></div>
-    <div class="linha"><button id="btn-add-sku">Adicionar linha</button><button id="btn-salvar-skus" class="primario">Salvar tabela</button></div>
-  </div>
+    <div class="linha"><button id="btn-add-sku">Adicionar linha</button><button id="btn-salvar-skus" class="primario">Salvar</button></div>
+  </details>
 </section>
 </main>
 
-<!-- Editor de arte + prévia da folha -->
+<!-- Editor da arte + folha inteira -->
 <div id="modal" hidden>
   <div class="modal-caixa">
-    <div class="modal-topo"><h3 id="modal-titulo"></h3><button id="modal-fechar">✕</button></div>
+    <div class="modal-topo"><h3 id="modal-titulo"></h3><button id="modal-fechar" class="icone-btn">✕</button></div>
     <div class="modal-corpo">
       <div class="editor">
-        <h4>Arte, corte e sangria</h4>
+        <h4>Adesivo</h4>
         <canvas id="cv-adesivo" width="300" height="300"></canvas>
-        <p class="dica">Arraste para posicionar; role o mouse para ampliar. Linha vermelha tracejada = corte (só na tela).</p>
+        <p class="dica">Arraste a arte para posicionar e use a rodinha do mouse para aumentar ou diminuir. A linha tracejada mostra onde a plotter corta.</p>
         <div class="grade2">
-          <label>Modo
-            <select id="aj-modo"><option value="cor">Fundo uniforme até a sangria</option><option value="preparada">Arte já preparada com sangria</option></select></label>
+          <label>Fundo
+            <select id="aj-modo"><option value="cor">Cor lisa até a sangria</option><option value="preparada">A arte já tem sangria</option></select></label>
           <label>Encaixe
-            <select id="aj-encaixe"><option value="conter">Arte inteira (conter)</option><option value="cobrir">Preencher a forma (cobrir)</option></select></label>
-          <label>Cor da sangria
+            <select id="aj-encaixe"><option value="conter">Mostrar a arte inteira</option><option value="cobrir">Preencher o adesivo</option></select></label>
+          <label>Cor do fundo
             <span class="linha"><input type="color" id="aj-cor"><input type="text" id="aj-cor-txt" size="8"></span></label>
           <label>&nbsp;<span class="linha"><button id="btn-conta-gotas" type="button">Conta-gotas</button><button id="btn-cor-borda" type="button">Cor da borda</button></span></label>
-          <label>Zoom <input type="range" id="aj-zoom" min="0.2" max="3" step="0.01"></label>
-          <label>Posição X/Y (mm) <span class="linha"><input type="number" id="aj-dx" step="0.1" style="width:70px"><input type="number" id="aj-dy" step="0.1" style="width:70px"><button type="button" id="aj-centro">Centralizar</button></span></label>
+          <label>Tamanho da arte <input type="range" id="aj-zoom" min="0.2" max="3" step="0.01"></label>
+          <label>Posição (mm) <span class="linha"><input type="number" id="aj-dx" step="0.1" style="width:64px"><input type="number" id="aj-dy" step="0.1" style="width:64px"><button type="button" id="aj-centro">Centralizar</button></span></label>
         </div>
-        <div id="cv-original-caixa"><h4>Imagem original <small id="info-img"></small></h4>
+        <div id="cv-original-caixa"><h4>Imagem do cliente <small id="info-img"></small></h4>
           <canvas id="cv-original" width="340" height="200"></canvas>
           <p class="dica" id="dica-conta-gotas" hidden>Clique na imagem para pegar a cor.</p></div>
-        <div class="linha"><button id="btn-salvar-ajuste" class="primario">Salvar ajuste e atualizar folha</button></div>
+        <div class="linha"><button id="btn-salvar-ajuste" class="primario">Salvar e atualizar a folha</button></div>
       </div>
       <div class="folha">
         <h4>Folha inteira <span id="folha-info"></span></h4>
         <div class="linha"><button id="pg-ant">◀</button><span id="pg-num"></span><button id="pg-prox">▶</button>
-          <span class="plt" id="folha-plt"></span></div>
+          <span class="corte-info" id="folha-plt"></span></div>
         <div class="folha-img"><img id="img-folha" alt="prévia da folha"></div>
       </div>
     </div>
