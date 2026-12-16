@@ -260,7 +260,7 @@ def test_sangria_uniforme_1mm_centralizada(dados, formato):
                           "plt": "T.PLT", "posicoes": [{"n": 1, "x": 50, "y": 50}]})
     arte = fazer_imagem(dados / "vermelho.png", cor=(255, 0, 0), tamanho=(800, 800))
     it = {"pedido": "1", "sku": "x", "unidades": 1,
-          "arte": {"caminho": arte}, "ajuste": {"modo": "cor", "cor": "#0000ff", "encaixe": "cobrir"}}
+          "arte": {"caminho": arte}, "ajuste": {"modo": "cor", "cor": "#0000ff", "encaixe": "cobrir", "editado": True}}
     plano = {"folhas": [{"gabarito_id": g["id"], "gabarito": "t", "plt": "T.PLT", "capacidade": 1}]}
     pdf = dados / "s.pdf"
     pdfgen.gerar_pdf_item(it, plano, {g["id"]: g}, pdf)
@@ -338,7 +338,7 @@ def test_texto_da_legenda_formatos():
 
 
 def test_aviso_de_arte_pequena_mesmo_sem_molde(dados):
-    """Arte de 150 px num adesivo de 3 cm ≈ 127 dpi: avisa. Arte de 1200 px ≈ 1016 dpi: não avisa."""
+    """Arte de 150 px num adesivo de 3 cm (32 mm com sangria) ≈ 119 dpi: avisa. 1200 px ≈ 952 dpi: não avisa."""
     from grafizza import lote as L
     pequena = fazer_imagem(dados / "pequena.png", tamanho=(150, 150))
     grande = fazer_imagem(dados / "grande.png", tamanho=(1200, 1200))
@@ -348,5 +348,28 @@ def test_aviso_de_arte_pequena_mesmo_sem_molde(dados):
     confirmar_arte(i2, grande)
     lote = L.criar([i1, i2])
     a1, a2 = (L.analisar_item(lote, x) for x in lote["itens"])
-    assert any(t.startswith("Resolução efetiva da arte ≈ 127 dpi") for t in a1["avisos"])
+    assert any(t.startswith("Resolução efetiva da arte ≈ 119 dpi") for t in a1["avisos"])  # 150 px em 32 mm
     assert not any(t.startswith("Resolução") for t in a2["avisos"])
+
+
+@pytest.mark.parametrize("formato", ["quadrado", "redondo"])
+def test_padrao_arte_cobre_ate_a_sangria(dados, formato):
+    """Sem ajuste: arte retangular (de qualquer tamanho) cobre o adesivo inteiro até 1 mm além do corte, centralizada."""
+    from grafizza import gabaritos, pdfgen
+    g = gabaritos.salvar({"id": f"p-{formato}", "nome": "t", "pagina": {"largura_mm": 100, "altura_mm": 100},
+                          "origem": "superior_esquerdo", "formato": formato, "corte_mm": {"largura": 30},
+                          "plt": "T.PLT", "posicoes": [{"n": 1, "x": 50, "y": 50}]})
+    for tam in ((300, 200), (3000, 2000)):       # arte pequena e grande, retangular
+        arte = fazer_imagem(dados / f"verde_{tam[0]}.png", cor=(0, 170, 0), tamanho=tam)
+        it = {"pedido": "1", "unidades": 1, "arte": {"caminho": arte}, "ajuste": {"cor": "#ff0000"}}
+        plano = {"folhas": [{"gabarito_id": g["id"], "gabarito": "t", "plt": "T.PLT", "capacidade": 1}]}
+        pdf = dados / "p.pdf"
+        pdfgen.gerar_pdf_item(it, plano, {g["id"]: g}, pdf)
+        img = renderizar(pdf, 0, 10)
+        px = img.load()
+        verdes = [(x, y) for y in range(0, img.height, 2) for x in range(0, img.width, 2)
+                  if px[x, y][1] > 120 and px[x, y][0] < 80]
+        xs, ys = [v[0] for v in verdes], [v[1] for v in verdes]
+        assert abs((max(xs) - min(xs)) - 320) <= 4 and abs((max(ys) - min(ys)) - 320) <= 4   # 32 mm = corte + sangria
+        assert abs((max(xs) + min(xs)) / 2 - 500) <= 2 and abs((max(ys) + min(ys)) / 2 - 500) <= 2
+        assert not any(px[x, y][0] > 200 and px[x, y][1] < 80 for y in range(300, 700, 3) for x in range(300, 700, 3))  # nada da cor lisa

@@ -40,14 +40,23 @@ def texto_legenda(item, g, folha, total) -> str:
     return txt
 
 
+PADRAO_AJUSTE = {"modo": "preparada", "encaixe": "cobrir", "zoom": 1.0, "dx": 0.0, "dy": 0.0}
+
+
 def ajuste_padrao(item) -> dict:
-    a = dict(item.get("ajuste") or {})
-    a.setdefault("modo", "cor")          # "cor" (fundo uniforme até a sangria) | "preparada" (arte já com sangria)
-    a.setdefault("cor", "#ffffff")
-    a.setdefault("encaixe", "conter")    # "conter" (arte inteira visível) | "cobrir" (preenche a forma)
-    a.setdefault("zoom", 1.0)
-    a.setdefault("dx", 0.0)              # mm, positivo = direita
-    a.setdefault("dy", 0.0)              # mm, positivo = para baixo
+    """Ajuste da arte no adesivo.
+
+    Padrão (sem o operador mexer): a arte é ampliada/reduzida para cobrir o adesivo inteiro até o fim da
+    sangria (corte + 1 mm por lado), centralizada, sem esticar. A própria borda da arte vira a sangria.
+    Só vale o que foi salvo no editor ("editado": True); a cor da borda fica guardada para o modo "cor".
+    modo: "preparada" (arte até a sangria) | "cor" (arte no corte + sangria de cor lisa)
+    encaixe: "cobrir" (preenche, corta o excesso) | "conter" (arte inteira visível)
+    dx/dy: mm, positivo = direita/baixo."""
+    salvo = dict(item.get("ajuste") or {})
+    a = dict(PADRAO_AJUSTE)
+    if salvo.get("editado"):
+        a.update(salvo)
+    a["cor"] = salvo.get("cor") or "#ffffff"
     return a
 
 

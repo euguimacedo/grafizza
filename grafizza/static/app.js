@@ -480,7 +480,9 @@ async function abrirEditor(id) {
   // sem molde cadastrado, o adesivo ainda aparece com o tamanho e o formato do pedido (sangria padrão de 1 mm)
   ED.item = i; ED.pagina = 1;
   ED.gab = gabDoItem(i) || (i.tamanho_mm ? { corte_mm: { largura: i.tamanho_mm, altura: i.tamanho_mm }, sangria_mm: 1, formato: i.formato || "quadrado", provisorio: true } : null);
-  ED.aj = Object.assign({ modo: "cor", cor: "#ffffff", encaixe: "conter", zoom: 1, dx: 0, dy: 0 }, i.ajuste || {});
+  // padrão: a arte cobre o adesivo até o fim da sangria (o que foi salvo no editor tem prioridade)
+  const padrao = { modo: "preparada", encaixe: "cobrir", zoom: 1, dx: 0, dy: 0, cor: (i.ajuste || {}).cor || "#ffffff" };
+  ED.aj = i.ajuste && i.ajuste.editado ? Object.assign(padrao, i.ajuste) : padrao;
   $("#modal-titulo").textContent = `Pedido ${i.pedido} · ${fraseProduto(i)}`;
   $("#modal").hidden = false;
   ED.img = null;
@@ -495,6 +497,8 @@ async function abrirEditor(id) {
   syncCampos(); desenharAdesivo(); atualizarFolha();
 }
 function syncCampos() {
+  const usaCor = ED.aj.modo === "cor";  // a cor lisa só existe no modo "arte no corte + sangria de cor lisa"
+  [$("#aj-cor"), $("#btn-conta-gotas")].forEach((el) => { el.closest("label").style.visibility = usaCor ? "" : "hidden"; });
   $("#aj-modo").value = ED.aj.modo; $("#aj-encaixe").value = ED.aj.encaixe; $("#aj-cor").value = ED.aj.cor; $("#aj-cor-txt").value = ED.aj.cor;
   $("#aj-zoom").value = ED.aj.zoom; $("#aj-dx").value = (+ED.aj.dx).toFixed(1); $("#aj-dy").value = (+ED.aj.dy).toFixed(1);
 }
@@ -542,7 +546,7 @@ $("#btn-conta-gotas").addEventListener("click", () => { ED.gotas = !ED.gotas; $(
 $("#btn-cor-borda").addEventListener("click", () => { if (ED.info) { ED.aj.cor = ED.info.cor_borda; ED.aj.cor_definida = true; syncCampos(); desenharAdesivo(); } });
 $("#aj-cor").addEventListener("input", (e) => { ED.aj.cor = e.target.value; ED.aj.cor_definida = true; $("#aj-cor-txt").value = e.target.value; desenharAdesivo(); });
 $("#aj-cor-txt").addEventListener("change", (e) => { const v = e.target.value.trim(); if (/^#?[0-9a-f]{6}$/i.test(v)) { ED.aj.cor = v.startsWith("#") ? v : "#" + v; ED.aj.cor_definida = true; syncCampos(); desenharAdesivo(); } });
-$("#aj-modo").addEventListener("change", (e) => { ED.aj.modo = e.target.value; if (ED.aj.modo === "preparada") ED.aj.encaixe = "cobrir"; syncCampos(); desenharAdesivo(); });
+$("#aj-modo").addEventListener("change", (e) => { ED.aj.modo = e.target.value; ED.aj.encaixe = ED.aj.modo === "preparada" ? "cobrir" : "conter"; syncCampos(); desenharAdesivo(); });
 $("#aj-encaixe").addEventListener("change", (e) => { ED.aj.encaixe = e.target.value; desenharAdesivo(); });
 $("#aj-zoom").addEventListener("input", (e) => { ED.aj.zoom = +e.target.value; desenharAdesivo(); });
 $("#aj-dx").addEventListener("input", (e) => { ED.aj.dx = +e.target.value || 0; desenharAdesivo(); });
@@ -582,7 +586,7 @@ async function atualizarFolha() {
 $("#pg-ant").addEventListener("click", () => { if (ED.pagina > 1) { ED.pagina--; atualizarFolha(); } });
 $("#pg-prox").addEventListener("click", () => { if (ED.pagina < ED.total) { ED.pagina++; atualizarFolha(); } });
 $("#btn-salvar-ajuste").addEventListener("click", async () => {
-  const l = await tenta(() => api(`/api/lotes/${S.lote.id}/itens/${ED.item.id}`, { method: "PATCH", json: { ajuste: ED.aj } }));
+  const l = await tenta(() => api(`/api/lotes/${S.lote.id}/itens/${ED.item.id}`, { method: "PATCH", json: { ajuste: { ...ED.aj, editado: true } } }));
   if (l) { setLote(l); ED.item = l.itens.find((x) => x.id === ED.item.id); aviso("Ajuste salvo."); atualizarFolha(); }
 });
 $("#modal-fechar").addEventListener("click", () => { $("#modal").hidden = true; });

@@ -222,10 +222,8 @@ def item_arte(lid, iid):
         origem = "manual"
     cands = (it.get("arte") or {}).get("candidatos") or []
     it["arte"] = {"status": "confirmada", "caminho": caminho, "candidatos": cands, "origem": origem}
-    if not (it.get("ajuste") or {}).get("cor_definida"):
-        aj = pdfgen.ajuste_padrao(it)
-        aj["cor"] = artes.cor_da_borda(caminho)
-        it["ajuste"] = aj
+    # arte nova = ajuste novo: volta ao padrão (arte cobrindo até a sangria); guarda a cor da borda para o modo "cor"
+    it["ajuste"] = {"cor": artes.cor_da_borda(caminho)}
     L.salvar(lote)
     return jsonify(L.analisar(lote))
 
@@ -305,7 +303,7 @@ def previa_folha(lid, iid):
     pagina = max(1, min(int(request.args.get("pagina", 1)), len(plano["folhas"])))
     if request.args.get("ajuste"):
         import json
-        it["ajuste"] = json.loads(request.args["ajuste"])
+        it["ajuste"] = {**json.loads(request.args["ajuste"]), "editado": True}  # prévia do que está no editor
     tmp = config.sub("cache") / f"prev_{uuid.uuid4().hex[:8]}.pdf"
     gabs = {x["id"]: x for x in todos}
     pdfgen.gerar_pdf_item(it, plano, gabs, tmp, apenas_paginas=[pagina - 1])
