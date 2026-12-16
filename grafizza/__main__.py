@@ -71,6 +71,9 @@ def main():
             atualizador.reiniciar(list(sys.argv[1:]) + ["--sem-atualizar"])
             return
 
+    from . import atualizador as _at
+    _at.atualizar_atalhos_se_preciso()  # ícone novo -> atalhos novos, sem precisar rodar nada
+
     from . import gabaritos as gab
     if not gab.listar():
         gab.criar_demo()

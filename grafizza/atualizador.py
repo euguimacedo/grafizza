@@ -161,3 +161,34 @@ def reiniciar(argumentos):
     exe = Path(sys.executable)
     subprocess.Popen([str(exe), "-m", "grafizza", *argumentos], cwd=str(RAIZ),
                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) if exe.name.lower() == "pythonw.exe" else 0)
+
+
+def atalho_desatualizado(raiz: Path = None) -> bool:
+    """True se o ícone do programa mudou desde a última vez que os atalhos foram criados."""
+    import hashlib
+    raiz = Path(raiz or RAIZ)
+    ico = raiz / "grafizza" / "static" / "grafizza.ico"
+    if not ico.exists():
+        return False
+    atual = hashlib.sha1(ico.read_bytes()).hexdigest()[:8]
+    marca = raiz / "dados" / "icone" / "atalho_versao.txt"
+    feito = marca.read_text(encoding="ascii", errors="ignore").strip() if marca.exists() else ""
+    return atual != feito
+
+
+def atualizar_atalhos_se_preciso():
+    """No Windows, recria os atalhos (sem janela) quando o ícone muda. Nunca impede o programa de abrir."""
+    if not sys.platform.startswith("win"):
+        return False
+    try:
+        script = RAIZ / "CRIAR_ATALHO.ps1"
+        if not script.exists() or not atalho_desatualizado():
+            return False
+        subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
+                          "-File", str(script), "-Silencioso"], cwd=str(RAIZ),
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        _log("ícone mudou: atalhos sendo recriados")
+        return True
+    except Exception as e:  # noqa: BLE001
+        _log(f"não consegui recriar os atalhos: {e}")
+        return False

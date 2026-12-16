@@ -82,3 +82,17 @@ def test_pacote_invalido_nao_estraga_instalacao(instalacao, monkeypatch):
 def test_sem_repositorio_configurado(instalacao):
     (instalacao / "atualizacao.json").write_text(json.dumps({"repositorio": ""}))
     assert A.verificar_e_atualizar()["motivo"] == "atualização automática não configurada"
+
+
+def test_atalho_desatualizado_quando_o_icone_muda(tmp_path):
+    import hashlib
+    ico = tmp_path / "grafizza" / "static" / "grafizza.ico"
+    ico.parent.mkdir(parents=True)
+    ico.write_bytes(b"icone v1")
+    assert A.atalho_desatualizado(tmp_path) is True          # nunca criado
+    marca = tmp_path / "dados" / "icone" / "atalho_versao.txt"
+    marca.parent.mkdir(parents=True)
+    marca.write_text(hashlib.sha1(b"icone v1").hexdigest()[:8] + "\r\n", encoding="ascii")
+    assert A.atalho_desatualizado(tmp_path) is False         # já está em dia
+    ico.write_bytes(b"icone v2")
+    assert A.atalho_desatualizado(tmp_path) is True          # ícone mudou -> recriar
