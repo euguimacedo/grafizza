@@ -71,3 +71,14 @@ def test_previa_interpretada_pedido_real_upseller(dados):
     (it,) = r["itens"]
     assert (it["pedido"], it["tamanho_mm"], it["formato"], it["unidades"], it["regra_status"]) == \
         ("2612150BXN198N", 30, "redondo", 100, "catalogo")
+
+
+def test_quantidade_em_formatos_variados():
+    from grafizza.importacao import _qtd
+    assert [_qtd(x) for x in ("1", "1,0", "x1", "× 2", "2 un.", "1.000", "", "abc", 3, 2.0)] == \
+        [1, 1, 1, 2, 2, 1000, 0, 0, 3, 2]
+
+
+def test_prefere_coluna_quantidade_exata():
+    m = importacao.sugerir_mapeamento(["Nº de Pedido da Plataforma", "Quantidade de Produtos", "Valor Total", "Quantidade"])
+    assert m["quantidade"] == "Quantidade"

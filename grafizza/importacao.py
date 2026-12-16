@@ -114,9 +114,16 @@ def sugerir_mapeamento(cabecalhos, salvo=None) -> dict:
         if campo in mapa:
             continue
         achou = None
-        for p in palavras:
+        for p in palavras:                       # 1º: nome exatamente igual
             for c, n in zip(cabecalhos, norm):
-                if c and c not in usados and p in n:
+                if c and c not in usados and n == p:
+                    achou = c
+                    break
+            if achou:
+                break
+        for p in ([] if achou else palavras):    # 2º: nome que contém a palavra
+            for c, n in zip(cabecalhos, norm):
+                if c and c not in usados and p in n and not (campo == "quantidade" and ("valor" in n or "total" in n)):
                     achou = c
                     break
             if achou:
@@ -145,17 +152,23 @@ def previa(caminho, linha_cabecalho=None, n=20) -> dict:
 
 
 def _qtd(txt) -> int:
-    t = str(txt or "").strip().replace(" ", "")
-    if not t:
+    """Lê a quantidade mesmo em formatos como '1', '1,0', 'x1', '× 2', '2 un.', '1.000'."""
+    t = str(txt or "").strip()
+    m = re.search(r"\d+(?:[.,]\d+)*", t)
+    if not m:
         return 0
-    t = t.replace(".", "").replace(",", ".") if "," in t else t
+    n = m.group(0)
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", n):      # 1.000 -> mil
+        n = n.replace(".", "")
+    elif "," in n:                                      # 1,0 -> 1.0
+        n = n.replace(".", "").replace(",", ".")
     try:
-        return int(round(float(t)))
+        return int(round(float(n)))
     except ValueError:
         return 0
 
 
-def extrair_itens(caminho, mapeamento: dict, linha_cabecalho=None) -> list:
+def extrair_itens(caminho, mapeamento: dict, linha_cabecalho=None, guardar_bruto=False) -> list:
     """Converte as linhas do arquivo em itens (uma linha = um item; um pedido pode ter várias)."""
     faltando = [c for c in OBRIGATORIOS if not mapeamento.get(c)]
     if faltando:
@@ -189,6 +202,8 @@ def extrair_itens(caminho, mapeamento: dict, linha_cabecalho=None) -> list:
             "ident": val(l, "ident"),
             "kits": _qtd(val(l, "quantidade")),
         })
+        if guardar_bruto:
+            itens[-1]["quantidade_texto"] = val(l, "quantidade")
     return itens
 
 
@@ -198,11 +213,11 @@ def interpretar_previa(caminho, mapeamento: dict, linha_cabecalho=None, limite=3
     faltando = [CAMPOS[c] for c in OBRIGATORIOS if not mapeamento.get(c)]
     if faltando:
         return {"itens": [], "faltando": faltando, "total": 0}
-    itens = extrair_itens(caminho, mapeamento, linha_cabecalho)
+    itens = extrair_itens(caminho, mapeamento, linha_cabecalho, guardar_bruto=True)
     regras, cat = skus.listar(), skus.catalogo()
     out = []
     for it in itens[:limite]:
         skus.resolver_item(it, regras, cat)
         out.append({k: it.get(k) for k in ("linha", "pedido", "sku", "variacao", "kits", "tamanho_mm", "formato",
-                                            "unidades_kit", "unidades", "regra_status")})
+                                            "unidades_kit", "unidades", "regra_status", "quantidade_texto")})
     return {"itens": out, "faltando": [], "total": len(itens)}

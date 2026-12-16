@@ -130,10 +130,16 @@ async function atualizarLeitura() {
   }
   $("#btn-importar").disabled = !r.total;
   $("#btn-importar").textContent = `Importar ${plural(r.total, "pedido", "pedidos")}`;
-  const st = (i) => i.regra_status === "desconhecida" ? `<span class="st atencao">⚠ confirmar depois</span>` : !i.formato ? `<span class="st atencao">escolher formato depois</span>` : `<span class="st ok">✓ entendido</span>`;
+  const st = (i) => !i.kits ? `<span class="st erro">⚠ quantidade não encontrada</span>`
+    : i.regra_status === "desconhecida" || !i.unidades ? `<span class="st atencao">⚠ confirmar depois</span>`
+    : !i.formato ? `<span class="st atencao">escolher formato depois</span>` : `<span class="st ok">✓ entendido</span>`;
+  const algumSemKit = r.itens.some((i) => !i.kits);
+  if (algumSemKit) $("#det-colunas").open = true;
   el.innerHTML = `<p class="dica">Encontrei ${plural(r.total, "pedido", "pedidos")}. Veja se está certo:</p>
     ${r.itens.map((i) => `<div class="leitura-cartao"><div><div class="pedido">Pedido ${esc(i.pedido)}</div>
-      <div class="frase">${esc(fraseProduto(i))} <small>${esc(fraseKits(i))}</small></div></div>${st(i)}</div>`).join("")}
+      <div class="frase">${esc(fraseProduto(i))} <small>${esc(fraseKits(i))}</small></div>
+      ${!i.kits ? `<small>Na coluna de quantidade veio: “${esc(i.quantidade_texto || "vazio")}”. Escolha abaixo a coluna certa.</small>` : ""}</div>${st(i)}</div>`).join("")}
+    ${algumSemKit ? `<p class="st erro">Confira em “Ajustar colunas” qual coluna tem a quantidade comprada.</p>` : ""}
     ${r.total > r.itens.length ? `<p class="dica">… e mais ${r.total - r.itens.length}.</p>` : ""}`;
 }
 async function carregarLotes() {
