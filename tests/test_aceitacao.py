@@ -140,7 +140,7 @@ def test_mil_unidades_gabarito_70_com_autorizacao_50_extras(dados):
     pdf = next(Path(r["pasta"]).glob("PED-*.pdf"))
     rd = PdfReader(str(pdf))
     assert len(rd.pages) == 15
-    assert "PEDIDO 500001 | 40 × 40 mm | QUADRADO | 1.000 un. | FOLHA 01/15" in rd.pages[0].extract_text()
+    assert "PEDIDO 500001 | 4×4 cm | QUADRADO | 1.000 un. pedidas | FOLHA 01/15" in rd.pages[0].extract_text()
     assert "FOLHA 15/15" in rd.pages[14].extract_text()
     (ln,) = r["linhas"]
     assert (ln["qtd_pedida"], ln["qtd_impressa"], ln["extras"], ln["folhas_total"], ln["plt"]) == \
@@ -326,3 +326,12 @@ def test_validacao_detecta_pdf_base_com_tamanho_errado_e_sobreposicao(dados, tmp
     erros = gabaritos.validar(g)["erros"]
     assert any("PDF-base tem 210.0 × 297.0 mm" in e for e in erros)
     assert any("se sobrepõem" in e for e in erros)
+
+
+def test_texto_da_legenda_formatos():
+    from grafizza.pdfgen import texto_legenda
+    g = {"corte_mm": {"largura": 30, "altura": 30}, "formato": "redondo", "status": "validado"}
+    assert texto_legenda({"pedido": "2612150BXN198N", "unidades": 100}, g, 1, 2) == \
+        "PEDIDO 2612150BXN198N | 3×3 cm | REDONDO | 100 un. pedidas | FOLHA 01/02"
+    g = {"corte_mm": {"largura": 35, "altura": 35}, "formato": "quadrado", "status": "validado"}
+    assert "3,5×3,5 cm" in texto_legenda({"pedido": "1", "unidades": 1000}, g, 1, 15)

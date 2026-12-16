@@ -32,8 +32,9 @@ def fmt_mm(v) -> str:
 def texto_legenda(item, g, folha, total) -> str:
     w, h = g["corte_mm"]["largura"], g["corte_mm"]["altura"]
     larg = max(2, len(str(total)))
-    txt = (f"PEDIDO {item['pedido']} | {fmt_mm(w)} × {fmt_mm(h)} mm | {g['formato'].upper()} | "
-           f"{fmt_int(item.get('unidades') or 0)} un. | FOLHA {folha:0{larg}d}/{total:0{larg}d}")
+    # Ex.: PEDIDO 2612150BXN198N | 4×4 cm | QUADRADO | 1.000 un. pedidas | FOLHA 01/15
+    txt = (f"PEDIDO {item['pedido']} | {fmt_mm(w / 10)}×{fmt_mm(h / 10)} cm | {g['formato'].upper()} | "
+           f"{fmt_int(item.get('unidades') or 0)} un. pedidas | FOLHA {folha:0{larg}d}/{total:0{larg}d}")
     if g.get("status") == "demonstracao":
         txt = "DEMO | " + txt
     return txt
