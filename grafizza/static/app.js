@@ -212,7 +212,7 @@ function renderArtes() {
   const el = $("#tabela-artes"); if (!S.lote) { el.innerHTML = ""; return; }
   if (S.lote.pasta_artes && !$("#pasta-artes").value) $("#pasta-artes").value = S.lote.pasta_artes;
   const todos = S.lote.itens, falta = todos.filter((i) => (i.arte || {}).status !== "confirmada");
-  $("#artes-resumo").textContent = falta.length ? `Faltam ${plural(falta.length, "arte", "artes")} de ${todos.length} pedidos.` : `Todas as ${todos.length} artes estão prontas. 🎉`;
+  $("#artes-resumo").textContent = falta.length ? `Faltam ${plural(falta.length, "arte", "artes")} de ${todos.length} pedidos.` : (todos.length === 1 ? "A arte está pronta. 🎉" : `Todas as ${todos.length} artes estão prontas. 🎉`);
   filtros($("#filtro-artes"), S.filtroArtes, [["todos", `Todos (${todos.length})`], ["falta", `Faltando (${falta.length})`], ["prontos", `Prontos (${todos.length - falta.length})`]], (v) => { S.filtroArtes = v; renderArtes(); });
   const itens = todos.filter((i) => S.filtroArtes === "todos" || (S.filtroArtes === "falta") === ((i.arte || {}).status !== "confirmada"));
   el.innerHTML = itens.length ? itens.map((i) => {
