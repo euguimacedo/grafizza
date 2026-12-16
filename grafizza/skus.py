@@ -87,6 +87,35 @@ def interpretar_variacao(texto: str) -> dict:
     return out
 
 
+def _numeros_soltos(texto: str) -> list:
+    """Números que não fazem parte de uma medida (ex.: em 'Redondo,100' -> [100]; em '3x3-100' -> [100])."""
+    t = str(texto or "").lower()
+    t = re.sub(r"\d+(?:[.,]\d+)?\s*(?:x|×)\s*\d+(?:[.,]\d+)?\s*(?:cm|mm)?", " ", t)
+    t = re.sub(r"\d+(?:[.,]\d+)?\s*(?:cm|mm)\b", " ", t)
+    return [int(n) for n in re.findall(r"(?<!\d[.,])(?<!\d)\d+(?![.,]\d)(?!\d)", t)]
+
+
+def interpretar_item(sku: str, variacao: str, cat=None) -> dict:
+    """Lê tamanho, formato e quantidade da variação e completa o que faltar com o SKU.
+
+    Ex. real do UpSeller: SKU 'Indiv-Adesiv-Redond-3x3-100' + variação 'Redondo,100'
+    -> 30 mm, redondo, 100 por kit. Um número solto só vale como quantidade se for do catálogo.
+    A variação (escolha do cliente) prevalece sobre o SKU quando os dois informam o mesmo dado."""
+    cat = cat or catalogo()
+    out = interpretar_variacao(variacao)
+    do_sku = interpretar_variacao(sku)
+    for k in out:
+        if out[k] is None:
+            out[k] = do_sku[k]
+    if out["unidades_kit"] is None:
+        for texto in (variacao, sku):
+            cands = [n for n in _numeros_soltos(texto) if n in cat["quantidades"]]
+            if len(cands) == 1:
+                out["unidades_kit"] = cands[0]
+                break
+    return out
+
+
 def encontrar_regra(sku: str, variacao: str, regras=None):
     regras = listar() if regras is None else regras
     s = (sku or "").strip().lower()
@@ -141,7 +170,8 @@ def resolver_item(item: dict, regras=None, cat=None) -> dict:
     if item.get("regra_status") == "confirmada":
         return item
     regra = encontrar_regra(item.get("sku", ""), item.get("variacao", ""), regras)
-    parse = interpretar_variacao(item.get("variacao", ""))
+    cat = cat or catalogo()
+    parse = interpretar_item(item.get("sku", ""), item.get("variacao", ""), cat)
     if regra:
         item["tamanho_mm"] = regra.get("tamanho_mm") or parse["tamanho_mm"]
         item["unidades_kit"] = regra.get("unidades_kit") or parse["unidades_kit"]

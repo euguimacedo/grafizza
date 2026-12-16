@@ -64,3 +64,22 @@ def test_extras_por_padrao_em_lotes_novos(dados):
     # e desligável como padrão
     store.atualizar_config(completar_folha_padrao=False)
     assert L.criar([item("11", sku="X", variacao="4x4 cm Quadrado - 300 unidades")])["completar_folha"] is False
+
+
+def test_pedido_real_upseller_tamanho_no_sku(dados):
+    """Pedido real: SKU 'Indiv-Adesiv-Redond-3x3-100', variação 'Redondo,100', 1 kit."""
+    from grafizza import lote as L
+    from grafizza.skus import interpretar_item
+    assert interpretar_item("Indiv-Adesiv-Redond-3x3-100", "Redondo,100") == \
+        {"tamanho_mm": 30, "formato": "redondo", "unidades_kit": 100}
+    assert interpretar_item("Indiv-Adesiv-Quad-5x5-500", "Quadrado,500") == \
+        {"tamanho_mm": 50, "formato": "quadrado", "unidades_kit": 500}
+    # a variação (escolha do cliente) prevalece sobre o SKU
+    assert interpretar_item("Adesiv-Redond-3x3-100", "Quadrado,200")["formato"] == "quadrado"
+    assert interpretar_item("Adesiv-Redond-3x3-100", "Quadrado,200")["unidades_kit"] == 200
+    # número solto fora do catálogo não vira quantidade
+    assert interpretar_item("Adesiv-3x3", "Redondo,150")["unidades_kit"] is None
+    lote = L.criar([item("2612150BXN198N", sku="Indiv-Adesiv-Redond-3x3-100", variacao="Redondo,100")])
+    it = lote["itens"][0]
+    assert (it["pedido"], it["regra_status"], it["tamanho_mm"], it["formato"], it["unidades"]) == \
+        ("2612150BXN198N", "catalogo", 30, "redondo", 100)
