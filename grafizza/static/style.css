@@ -184,3 +184,6 @@ small { color: var(--suave); }
 .todas-colunas { margin-top: 10px; } .tabela-colunas td, .tabela-colunas th { font-size: 13px; padding: 5px 8px; }
 .tabela-colunas tr.usada td { background: var(--turq-claro); font-weight: 700; } .tabela-colunas tr.vazia td { color: #a3a9b3; }
 #lista-colunas { max-height: 420px; overflow: auto; border: 1px solid var(--linha); border-radius: 10px; }
+.sem-molde { background: #fff; border-radius: 12px; padding: 28px; max-width: 460px; margin: 40px auto; text-align: center; } .sem-molde b { font-size: 17px; color: var(--tinta); } .sem-molde p { color: var(--suave); }
+#folha-vazia[hidden], #img-folha[hidden] { display: none; }
+.corte-info:empty::before { content: none; }

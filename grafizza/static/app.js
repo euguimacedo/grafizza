@@ -476,7 +476,9 @@ function gabDoItem(i) { return S.gabaritos.find((g) => i.gabarito && g.id === i.
 async function abrirEditor(id) {
   if (!S.gabaritos.length) S.gabaritos = await api("/api/gabaritos");
   const i = S.lote.itens.find((x) => x.id === id);
-  ED.item = i; ED.gab = gabDoItem(i); ED.pagina = 1;
+  // sem molde cadastrado, o adesivo ainda aparece com o tamanho e o formato do pedido (sangria padrão de 1 mm)
+  ED.item = i; ED.pagina = 1;
+  ED.gab = gabDoItem(i) || (i.tamanho_mm ? { corte_mm: { largura: i.tamanho_mm, altura: i.tamanho_mm }, sangria_mm: 1, formato: i.formato || "quadrado", provisorio: true } : null);
   ED.aj = Object.assign({ modo: "cor", cor: "#ffffff", encaixe: "conter", zoom: 1, dx: 0, dy: 0 }, i.ajuste || {});
   $("#modal-titulo").textContent = `Pedido ${i.pedido} · ${fraseProduto(i)}`;
   $("#modal").hidden = false;
@@ -485,7 +487,7 @@ async function abrirEditor(id) {
     const im = new Image(); im.onload = () => { ED.img = im; desenharOriginal(); desenharAdesivo(); };
     im.src = `/api/imagem?original=1&caminho=${encodeURIComponent(i.arte.caminho)}`;
     api(`/api/imagem/info?caminho=${encodeURIComponent(i.arte.caminho)}`).then((inf) => {
-      ED.info = inf; $("#info-img").textContent = `${inf.largura_px} × ${inf.altura_px} px · ${inf.formato} · ${(inf.tamanho_arquivo / 1024 / 1024).toFixed(1)} MB`;
+      ED.info = inf; $("#info-img").textContent = `${inf.largura_px} × ${inf.altura_px} px · ${inf.formato} · ${inf.tamanho_arquivo < 1048576 ? Math.max(1, Math.round(inf.tamanho_arquivo / 1024)) + " KB" : (inf.tamanho_arquivo / 1048576).toFixed(1).replace(".", ",") + " MB"}`;
       if (!(i.ajuste && i.ajuste.cor)) { ED.aj.cor = inf.cor_borda; syncCampos(); desenharAdesivo(); }
     });
   }
@@ -553,7 +555,19 @@ $("#aj-centro").addEventListener("click", () => { ED.aj.dx = 0; ED.aj.dy = 0; ED
   cv.addEventListener("wheel", (e) => { e.preventDefault(); ED.aj.zoom = Math.max(0.2, Math.min(3, ED.aj.zoom * (e.deltaY < 0 ? 1.03 : 0.97))); syncCampos(); desenharAdesivo(); });
 })();
 async function atualizarFolha() {
-  const i = ED.item; if (!i.gabarito) { $("#img-folha").removeAttribute("src"); return; }
+  const i = ED.item;
+  const semMolde = !i.gabarito;
+  $("#folha-vazia").hidden = !semMolde; $("#img-folha").hidden = semMolde;
+  $("#pg-ant").hidden = $("#pg-prox").hidden = semMolde; $("#pg-num").textContent = "";
+  if (semMolde) {
+    $("#folha-plt").textContent = "";
+    $("#folha-vazia").innerHTML = `<div class="sem-molde"><b>Ainda não há molde de ${esc(i.tamanho_mm ? cm(i.tamanho_mm) : "")} ${esc(i.formato || "")}</b>
+      <p>A folha inteira aparece aqui depois que o molde desse tamanho for cadastrado (posições dos adesivos, marcas e arquivo de corte do Corel).
+      O adesivo ao lado já pode ser ajustado.</p>
+      <button class="primario" id="ir-cadastrar-molde">Cadastrar molde</button></div>`;
+    $("#ir-cadastrar-molde").addEventListener("click", () => { $("#modal").hidden = true; abrirAba("gabaritos"); });
+    return;
+  }
   const url = `/api/lotes/${S.lote.id}/itens/${i.id}/previa.png?pagina=${ED.pagina}&largura=1100&ajuste=${encodeURIComponent(JSON.stringify(ED.aj))}`;
   $("#folha-plt").textContent = "montando a folha…";
   const r = await fetch(url);
