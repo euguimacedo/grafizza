@@ -130,10 +130,13 @@ function renderPrevia() {
           <label>Linha do cabeçalho <input type="number" id="linha-cab" min="1" value="${p.linha_cabecalho}"></label>
         </div>
         <p class="dica">O Grafizza lembra dessas escolhas para os próximos lotes.</p>
+        <details class="todas-colunas"><summary class="dica">Ver todas as colunas da planilha (${p.cabecalhos.length}) e o que veio no 1º pedido</summary>
+          <div id="lista-colunas"></div></details>
       </details>
     </div>`;
   $("#linha-cab").addEventListener("change", (e) => enviarPlanilha(null, e.target.value));
-  $$("#previa-import select[data-campo]").forEach((sel) => sel.addEventListener("change", atualizarLeitura));
+  $$("#previa-import select[data-campo]").forEach((sel) => sel.addEventListener("change", () => { atualizarLeitura(); listarColunas(); }));
+  listarColunas();
   $("#btn-cancelar-import").addEventListener("click", () => { previa = null; $("#previa-import").innerHTML = ""; });
   $("#btn-importar").addEventListener("click", async () => {
     const l = await tenta(() => api("/api/importar/confirmar", { method: "POST", json: {
@@ -141,6 +144,15 @@ function renderPrevia() {
     if (l) { aviso(`Pronto! ${plural(l.itens.length, "pedido importado", "pedidos importados")}.`); $("#previa-import").innerHTML = ""; previa = null; setLote(l); abrirAba("artes"); }
   });
   atualizarLeitura();
+}
+function listarColunas() {
+  const p = previa, el = $("#lista-colunas"); if (!p || !el) return;
+  const m = lerMapeamento(), usoDe = {};
+  Object.entries(m).forEach(([campo, col]) => { if (col) usoDe[col] = p.campos[campo].replace(" (opcional)", ""); });
+  const l0 = p.linhas[0] || [];
+  el.innerHTML = `<table class="tabela-colunas"><tr><th>Coluna da planilha</th><th>1º pedido</th><th>Usada como</th></tr>
+    ${p.cabecalhos.map((c, k) => `<tr class="${usoDe[c] ? "usada" : ""} ${String(l0[k] ?? "").trim() ? "" : "vazia"}"><td>${esc(c)}</td>
+      <td>${String(l0[k] ?? "").trim() ? esc(l0[k]) : "<small>vazio</small>"}</td><td>${usoDe[c] ? `<span class="st info">${esc(usoDe[c])}</span>` : ""}</td></tr>`).join("")}</table>`;
 }
 async function atualizarLeitura() {
   const r = await tenta(() => api("/api/importar/interpretar", { method: "POST", json: { token: previa.token, mapeamento: lerMapeamento(), linha_cabecalho: +$("#linha-cab").value } }));

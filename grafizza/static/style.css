@@ -181,3 +181,6 @@ small { color: var(--suave); }
 .faixa-demo[hidden] { display: none; }
 .conferencia { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 13px; color: var(--suave); font-weight: 600; }
 .conferencia .sep { color: #c7cbd3; }
+.todas-colunas { margin-top: 10px; } .tabela-colunas td, .tabela-colunas th { font-size: 13px; padding: 5px 8px; }
+.tabela-colunas tr.usada td { background: var(--turq-claro); font-weight: 700; } .tabela-colunas tr.vazia td { color: #a3a9b3; }
+#lista-colunas { max-height: 420px; overflow: auto; border: 1px solid var(--linha); border-radius: 10px; }

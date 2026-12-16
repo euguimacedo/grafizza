@@ -41,8 +41,9 @@ _PALAVRAS = {
 }
 # Colunas que parecem certas pelo nome, mas não são (ex.: "Frete do Comprador" não é o cliente).
 _EXCLUIR = {
-    "quantidade": ["valor", "total"],
-    "cliente": ["frete", "valor", "total", "endereco", "telefone", "cpf", "cep", "cidade", "estado", "email"],
+    "quantidade": ["valor", "total", "mapead", "devolv", "estoque", "reembols", "cancel"],
+    "cliente": ["frete", "valor", "total", "endereco", "telefone", "cpf", "cep", "cidade", "estado", "email",
+                "nota", "observ", "mensagem", "comentario", "obs"],
     "valor": ["produto", "frete", "desconto", "comissao", "lucro"],
     "data_pedido": ["pagamento", "envio", "saida", "retirada", "prazo", "programado", "etiqueta"],
 }
@@ -156,15 +157,58 @@ def previa(caminho, linha_cabecalho=None, n=20) -> dict:
     cab = linhas[idx] if idx < len(linhas) else []
     cab = [c or f"Coluna {i + 1}" for i, c in enumerate(cab)]
     cfg = store.carregar_config()
+    amostra = [l + [""] * (len(cab) - len(l)) for l in linhas[idx + 1: idx + 1 + n]]
+    mapa = sugerir_mapeamento(cab, cfg.get("mapeamento_colunas"))
+    mapa = ajustar_por_conteudo(cab, amostra, mapa)
     return {
         "linha_cabecalho": idx + 1,
         "cabecalhos": cab,
-        "linhas": [l + [""] * (len(cab) - len(l)) for l in linhas[idx + 1: idx + 1 + n]],
+        "linhas": amostra,
         "total_linhas": max(0, len(linhas) - idx - 1),
-        "mapeamento": sugerir_mapeamento(cab, cfg.get("mapeamento_colunas")),
+        "mapeamento": mapa,
         "mapeamento_salvo": bool(cfg.get("mapeamento_colunas")),
         "campos": CAMPOS,
     }
+
+
+def _coluna_parece_quantidade(valores) -> bool:
+    """Tem pelo menos um valor e todos os valores preenchidos são números inteiros pequenos (1 a 10.000)."""
+    cheios = [str(v).strip() for v in valores if str(v).strip()]
+    if not cheios:
+        return False
+    for v in cheios:
+        if not re.fullmatch(r"[x×]?\s*\d+(?:[.,]0+)?\s*(?:un\.?|unid\.?|kits?)?", v.lower()):
+            return False
+        if not 1 <= _qtd(v) <= 10000:
+            return False
+    return True
+
+
+def ajustar_por_conteudo(cab, amostra, mapa) -> dict:
+    """Confere as colunas sugeridas olhando o conteúdo (não só o nome).
+
+    Ex. do UpSeller: 'quantidade mapeada' vem vazia; a quantidade comprada está em outra coluna."""
+    mapa = dict(mapa)
+
+    def valores(col):
+        i = cab.index(col)
+        return [l[i] if i < len(l) else "" for l in amostra]
+
+    col = mapa.get("quantidade")
+    if amostra and not (col in cab and _coluna_parece_quantidade(valores(col))):
+        excl = _EXCLUIR["quantidade"]
+        candidatos = []
+        for c in cab:
+            n = normalizar_texto(c)
+            if any(x in n for x in excl) or c in mapa.values():
+                continue
+            if any(k in n for k in ("quantidade", "qtd", "qty", "quant", "unidades", "itens")):
+                candidatos.append(c)
+        for c in candidatos:
+            if _coluna_parece_quantidade(valores(c)):
+                mapa["quantidade"] = c
+                break
+    return mapa
 
 
 def _qtd(txt) -> int:

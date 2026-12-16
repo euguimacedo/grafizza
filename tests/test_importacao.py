@@ -100,3 +100,20 @@ def test_campos_de_conferencia_upseller(dados):
     assert (m["data_pedido"], m["cliente"], m["valor"]) == ("Hora do Pedido", "Nome de Usuário do Comprador", "Valor do Pedido")
     (it,) = importacao.interpretar_previa(arq, m)["itens"]
     assert (it["data_pedido"], it["cliente"], it["valor"], it["unidades"]) == ("2026-12-15T02:47:19", "cliente_exemplo", "15.9", 100)
+
+
+def test_upseller_quantidade_mapeada_vazia_e_notas_do_comprador(dados):
+    """Planilha real: 'quantidade mapeada' vem vazia e 'Notas do Comprador' não é o nome do cliente."""
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Nº de Pedido da Plataforma", "Hora do Pedido", "Valor do Pedido", "Notas do Comprador",
+               "Nome do Comprador", "SKU", "Variação", "quantidade mapeada", "Qtd. do Produto"])
+    ws.append(["2612150BXN198N", "2026-12-15 02:47:19", 15.9, "capricha!", "cliente_exemplo",
+               "Indiv-Adesiv-Redond-3x3-100", "Redondo,100", "", "1"])
+    arq = dados / "Export_Order_real.xlsx"
+    wb.save(arq)
+    m = importacao.previa(arq)["mapeamento"]
+    assert m["quantidade"] == "Qtd. do Produto"
+    assert m["cliente"] == "Nome do Comprador"
+    (it,) = importacao.interpretar_previa(arq, m)["itens"]
+    assert it["unidades"] == 100
