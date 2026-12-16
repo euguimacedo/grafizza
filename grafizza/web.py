@@ -88,6 +88,14 @@ def importar_previa():
     return jsonify(pv)
 
 
+@app.post("/api/importar/interpretar")
+def importar_interpretar():
+    d = request.get_json()
+    destino = config.sub("cache") / f"import_{Path(d['token']).name}"
+    mapa = {k: v for k, v in (d.get("mapeamento") or {}).items() if v}
+    return jsonify(importacao.interpretar_previa(destino, mapa, d.get("linha_cabecalho")))
+
+
 @app.post("/api/importar/confirmar")
 def importar_confirmar():
     d = request.get_json()

@@ -190,3 +190,19 @@ def extrair_itens(caminho, mapeamento: dict, linha_cabecalho=None) -> list:
             "kits": _qtd(val(l, "quantidade")),
         })
     return itens
+
+
+def interpretar_previa(caminho, mapeamento: dict, linha_cabecalho=None, limite=30) -> dict:
+    """Mostra, antes de importar, como cada linha será lida (pedido, kits, tamanho, formato, unidades)."""
+    from . import skus
+    faltando = [CAMPOS[c] for c in OBRIGATORIOS if not mapeamento.get(c)]
+    if faltando:
+        return {"itens": [], "faltando": faltando, "total": 0}
+    itens = extrair_itens(caminho, mapeamento, linha_cabecalho)
+    regras, cat = skus.listar(), skus.catalogo()
+    out = []
+    for it in itens[:limite]:
+        skus.resolver_item(it, regras, cat)
+        out.append({k: it.get(k) for k in ("linha", "pedido", "sku", "variacao", "kits", "tamanho_mm", "formato",
+                                            "unidades_kit", "unidades", "regra_status")})
+    return {"itens": out, "faltando": [], "total": len(itens)}

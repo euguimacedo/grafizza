@@ -13,7 +13,7 @@ nav .sep { width: 1px; height: 24px; background: var(--borda); margin: 0 6px; }
 .direita button { padding: 5px 10px; font-size: 13px; }
 main { padding: 16px; }
 .aba { display: none; } .aba.ativa { display: block; }
-.cols { display: flex; gap: 16px; align-items: flex-start; } .cols > .painel { flex: 1; } .cols > .estreito { flex: 0 0 340px; }
+.cols { display: flex; gap: 16px; align-items: flex-start; } .cols > .painel { flex: 1; min-width: 0; } .cols > .estreito { flex: 0 0 340px; }
 .painel { background: #fff; border: 1px solid var(--borda); border-radius: 8px; padding: 16px; margin-bottom: 16px; }
 h2 { margin: 0 0 8px; font-size: 18px; } h4 { margin: 8px 0; }
 .dica { color: var(--cinza); font-size: 13px; margin: 6px 0 10px; }
@@ -62,3 +62,5 @@ fieldset { border: 1px solid var(--borda); border-radius: 6px; margin: 0 0 12px;
 .erros { color: var(--erro); } .avisos { color: var(--pend); }
 .grupo-gab { background: var(--cor2); padding: 6px 10px; border-radius: 6px; margin: 14px 0 4px; font-weight: 600; }
 small { color: var(--cinza); }
+
+.leitura td, .leitura th { font-size: 12px; }

@@ -52,3 +52,22 @@ def test_interpretar_variacao():
     assert iv("Redondo 5x5cm - 50 unidades") == {"tamanho_mm": 50, "formato": "redondo", "unidades_kit": 50}
     assert iv("30x30 mm quadrado") == {"tamanho_mm": 30, "formato": "quadrado", "unidades_kit": None}
     assert iv("8 cm") ["tamanho_mm"] == 80
+
+
+def test_previa_interpretada_pedido_real_upseller(dados):
+    """Exportação do UpSeller (muitas colunas, cabeçalho vazio no meio, tamanho só no SKU)."""
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Nº de Pedido da Plataforma", "Nº de Pedido", "Plataformas", "Estado do Pedido", None,
+               "Nome do Anúncio", "SKU", "Variação", "Quantidade"])
+    ws.append(["2612150BXN198N", "UPEPDS010307", "Shopee", "Enviado", "", "Adesivo",
+               "Indiv-Adesiv-Redond-3x3-100", "Redondo,100", 1])
+    arq = dados / "Export_Order.xlsx"
+    wb.save(arq)
+    pv = importacao.previa(arq)
+    assert pv["mapeamento"]["pedido"] == "Nº de Pedido da Plataforma"   # número da Shopee, não o do UpSeller
+    assert pv["mapeamento"]["quantidade"] == "Quantidade"
+    r = importacao.interpretar_previa(arq, pv["mapeamento"])
+    (it,) = r["itens"]
+    assert (it["pedido"], it["tamanho_mm"], it["formato"], it["unidades"], it["regra_status"]) == \
+        ("2612150BXN198N", 30, "redondo", 100, "catalogo")

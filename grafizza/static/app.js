@@ -81,16 +81,34 @@ function renderPrevia() {
       ${Object.entries(p.campos).map(([k, v]) => `<label>${esc(v)}${["pedido", "quantidade"].includes(k) ? " *" : ""} ${opc(k)}</label>`).join("")}
       <label>Nome do lote <input type="text" id="nome-lote" placeholder="ex.: Shopee 16/12 manhã"></label>
     </div>
+    <h4>Como o Grafizza vai ler</h4>
+    <div id="leitura-import" class="rolagem leitura" style="overflow:auto;max-height:320px"></div>
+    <div class="linha"><button class="primario grande" id="btn-importar">Importar ${p.total_linhas} ${p.total_linhas === 1 ? "linha" : "linhas"}</button></div>
+    <details><summary class="dica">Ver a planilha original (${p.cabecalhos.length} colunas)</summary>
     <div class="rolagem" style="overflow:auto;max-height:360px;margin-top:10px"><table><tr>${p.cabecalhos.map((c) => `<th>${esc(c)}</th>`).join("")}</tr>
-      ${p.linhas.map((l) => `<tr>${l.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></div>
-    <div class="linha"><button class="primario grande" id="btn-importar">Importar ${p.total_linhas} linhas</button></div>`;
+      ${p.linhas.map((l) => `<tr>${l.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></div></details>`;
   $("#linha-cab").addEventListener("change", (e) => enviarPlanilha(null, e.target.value));
+  $$("#previa-import select[data-campo]").forEach((sel) => sel.addEventListener("change", atualizarLeitura));
+  atualizarLeitura();
   $("#btn-importar").addEventListener("click", async () => {
     const mapeamento = {}; $$("#previa-import select[data-campo]").forEach((s) => (mapeamento[s.dataset.campo] = s.value));
     const l = await tenta(() => api("/api/importar/confirmar", { method: "POST", json: {
       token: p.token, nome_arquivo: p.nome_arquivo, mapeamento, linha_cabecalho: +$("#linha-cab").value, nome: $("#nome-lote").value } }));
     if (l) { aviso(`Lote importado: ${l.itens.length} itens.`); $("#previa-import").innerHTML = ""; setLote(l); abrirAba("artes"); }
   });
+}
+async function atualizarLeitura() {
+  const mapeamento = {}; $$("#previa-import select[data-campo]").forEach((s) => (mapeamento[s.dataset.campo] = s.value));
+  const r = await tenta(() => api("/api/importar/interpretar", { method: "POST", json: { token: previa.token, mapeamento, linha_cabecalho: +$("#linha-cab").value } }));
+  const el = $("#leitura-import"); if (!r || !el) return;
+  if (r.faltando.length) { el.innerHTML = `<p class="avisos">Escolha a coluna de: ${r.faltando.map(esc).join(", ")}.</p>`; return; }
+  const st = { catalogo: `<span class="tag ok">catálogo</span>`, ok: `<span class="tag ok">tabela de SKUs</span>`, desconhecida: `<span class="tag pend">confirmar na etapa 3</span>` };
+  el.innerHTML = `<table><tr><th>Pedido</th><th>SKU</th><th>Variação</th><th>Kits</th><th>Tamanho</th><th>Formato</th><th>Por kit</th><th>Unidades</th><th>Leitura</th></tr>
+    ${r.itens.map((i) => `<tr><td><b>${esc(i.pedido)}</b></td><td>${esc(i.sku)}</td><td>${esc(i.variacao)}</td><td>${fmt(i.kits)}</td>
+      <td>${i.tamanho_mm ? `${i.tamanho_mm / 10}×${i.tamanho_mm / 10} cm` : `<span class="tag erro">?</span>`}</td>
+      <td>${i.formato ? esc(i.formato) : `<span class="tag pend">escolher</span>`}</td><td>${fmt(i.unidades_kit)}</td><td><b>${fmt(i.unidades)}</b></td>
+      <td>${st[i.regra_status] || esc(i.regra_status)}</td></tr>`).join("")}</table>
+    ${r.total > r.itens.length ? `<p class="dica">Mostrando ${r.itens.length} de ${r.total} itens.</p>` : ""}`;
 }
 async function carregarLotes() {
   const ls = await tenta(() => api("/api/lotes")); if (!ls) return;
