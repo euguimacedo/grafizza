@@ -29,6 +29,7 @@ th { background: #fafbfc; font-weight: 600; font-size: 12px; color: #444; positi
 .rolagem th { --topo: 0px; }
 td input[type=number] { width: 80px; }
 tr.pendente td:first-child { box-shadow: inset 3px 0 0 var(--pend); } tr.pronto td:first-child { box-shadow: inset 3px 0 0 var(--ok); }
+tr.ativa td { background: #fff7fb; } tr.ativa td:first-child { box-shadow: inset 4px 0 0 var(--cor); }
 tr.arrastando { background: #fff3f9; outline: 2px dashed var(--cor); }
 .soltar { display: block; border: 2px dashed #c9ccd2; border-radius: 8px; padding: 26px; text-align: center; cursor: pointer; color: var(--cinza); background: #fafbfc; }
 .soltar.sobre { border-color: var(--cor); background: #fff3f9; }

@@ -128,7 +128,7 @@ function renderArtes() {
   ${itens.map((i) => {
     const a = i.arte || {};
     const cands = (a.candidatos || []).filter((c) => c !== a.caminho);
-    return `<tr data-id="${i.id}" class="${a.status === "confirmada" ? "pronto" : "pendente"}">
+    return `<tr data-id="${i.id}" class="${a.status === "confirmada" ? "pronto" : "pendente"} ${S.linhaAtiva === i.id ? "ativa" : ""}">
       <td><input type="checkbox" class="sel" ${S.selecionados.has(i.id) ? "checked" : ""}></td>
       <td><b>${esc(i.pedido)}</b>${i.itens_no_pedido > 1 ? `<br><span class="tag pend">${i.itens_no_pedido} itens no pedido</span>` : ""}</td>
       <td>${esc(i.sku)}<br><small>${esc(i.variacao)}</small></td><td>${esc(i.ident)}</td>
@@ -138,6 +138,7 @@ function renderArtes() {
         ${a.status === "sugerida" ? `<button class="mini primario" data-confirmar="${esc(a.caminho)}">Confirmar esta arte</button>` : ""}
         ${cands.length ? `<div class="cands">${cands.map((c) => `<figure data-escolher="${esc(c)}"><img class="mini-img" src="${imgUrl(c)}"><figcaption>${esc(nomeArq(c))}</figcaption></figure>`).join("")}</div>` : ""}
         <div class="linha"><label class="mini"><input type="file" accept=".png,.jpg,.jpeg" hidden class="trocar"><button class="mini" type="button" onclick="this.previousElementSibling.click()">${a.caminho ? "Trocar arte…" : "Escolher arte…"}</button></label>
+        <button class="mini" type="button" data-colar title="Copie a imagem no chat da Shopee (botão direito → Copiar imagem) e clique aqui">Colar imagem</button>
         ${a.caminho ? `<button class="mini" data-ajustar>Ajustar / prévia</button><button class="mini" data-remover>Remover</button>` : ""}</div>
       </td></tr>`;
   }).join("")}</table>`;
@@ -145,6 +146,8 @@ function renderArtes() {
   $$("tr[data-id]", el).forEach((tr) => {
     const id = tr.dataset.id;
     $(".sel", tr).addEventListener("change", (e) => { e.target.checked ? S.selecionados.add(id) : S.selecionados.delete(id); $("#contagem-sel").textContent = `${S.selecionados.size} selecionados`; });
+    tr.addEventListener("click", (e) => { if (!e.target.closest("button, input, figure, a")) marcarLinhaAtiva(id); });
+    $("[data-colar]", tr).addEventListener("click", () => colarDaAreaDeTransferencia(id));
     tr.addEventListener("dragover", (e) => { e.preventDefault(); tr.classList.add("arrastando"); });
     tr.addEventListener("dragleave", () => tr.classList.remove("arrastando"));
     tr.addEventListener("drop", (e) => { e.preventDefault(); tr.classList.remove("arrastando"); if (e.dataTransfer.files[0]) enviarArte(id, e.dataTransfer.files[0]); });
@@ -156,6 +159,39 @@ function renderArtes() {
   });
   $("#contagem-sel").textContent = `${S.selecionados.size} selecionados`;
 }
+/* Colar imagem (Ctrl+V): copiar no chat da Shopee e colar na linha do pedido, sem baixar arquivo */
+function marcarLinhaAtiva(id) {
+  S.linhaAtiva = id;
+  $$("#tabela-artes tr[data-id]").forEach((t) => t.classList.toggle("ativa", t.dataset.id === id));
+}
+function nomeColado(id, tipo) {
+  const it = S.lote.itens.find((x) => x.id === id);
+  const ext = /jpe?g/.test(tipo) ? "jpg" : "png";
+  return `${it ? it.pedido : "pedido"}${it && it.sku ? "_" + it.sku : ""}_colada_${Date.now()}.${ext}`.replace(/[^\w.\-]+/g, "_");
+}
+async function colarDaAreaDeTransferencia(id) {
+  marcarLinhaAtiva(id);
+  try {
+    const itens = await navigator.clipboard.read();
+    for (const ci of itens) {
+      const tipo = ci.types.find((t) => t.startsWith("image/"));
+      if (tipo) { const blob = await ci.getType(tipo); return enviarArte(id, new File([blob], nomeColado(id, tipo), { type: tipo })); }
+    }
+    aviso("Não há imagem copiada. No chat da Shopee: botão direito na imagem → Copiar imagem.", true);
+  } catch (e) {
+    aviso("O navegador não liberou a área de transferência. Clique na linha do pedido e aperte Ctrl+V.", true);
+  }
+}
+document.addEventListener("paste", (e) => {
+  if (!$("#aba-artes").classList.contains("ativa") || !S.lote) return;
+  if (e.target.matches && e.target.matches("input, textarea")) return;
+  const arq = [...(e.clipboardData ? e.clipboardData.files : [])].find((f) => f.type.startsWith("image/"));
+  if (!arq) return;
+  e.preventDefault();
+  if (!S.linhaAtiva) return aviso("Clique primeiro na linha do pedido e depois aperte Ctrl+V.", true);
+  enviarArte(S.linhaAtiva, new File([arq], nomeColado(S.linhaAtiva, arq.type), { type: arq.type }));
+});
+
 async function enviarArte(id, arquivo) {
   if (!/\.(png|jpe?g)$/i.test(arquivo.name)) return aviso("Use PNG ou JPG/JPEG.", true);
   const fd = new FormData(); fd.append("arquivo", arquivo);
