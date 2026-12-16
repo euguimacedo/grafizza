@@ -335,3 +335,18 @@ def test_texto_da_legenda_formatos():
         "PEDIDO 2612150BXN198N | 3×3 cm | REDONDO | 100 un. pedidas | FOLHA 01/02"
     g = {"corte_mm": {"largura": 35, "altura": 35}, "formato": "quadrado", "status": "validado"}
     assert "3,5×3,5 cm" in texto_legenda({"pedido": "1", "unidades": 1000}, g, 1, 15)
+
+
+def test_aviso_de_arte_pequena_mesmo_sem_molde(dados):
+    """Arte de 150 px num adesivo de 3 cm ≈ 127 dpi: avisa. Arte de 1200 px ≈ 1016 dpi: não avisa."""
+    from grafizza import lote as L
+    pequena = fazer_imagem(dados / "pequena.png", tamanho=(150, 150))
+    grande = fazer_imagem(dados / "grande.png", tamanho=(1200, 1200))
+    i1 = item("1", sku="Indiv-Adesiv-Redond-3x3-100", variacao="Redondo,100")
+    i2 = item("2", sku="Indiv-Adesiv-Redond-3x3-100", variacao="Redondo,100")
+    confirmar_arte(i1, pequena)
+    confirmar_arte(i2, grande)
+    lote = L.criar([i1, i2])
+    a1, a2 = (L.analisar_item(lote, x) for x in lote["itens"])
+    assert any(t.startswith("Resolução efetiva da arte ≈ 127 dpi") for t in a1["avisos"])
+    assert not any(t.startswith("Resolução") for t in a2["avisos"])

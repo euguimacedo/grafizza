@@ -135,10 +135,13 @@ def analisar_item(lote, it, todos_gab=None) -> dict:
         avisos.append("Gabarito de DEMONSTRAÇÃO (não validado para produção).")
     elif g is not None and g.get("status") == "em_validacao":
         avisos.append("Gabarito ainda em validação.")
-    if g is not None and st == "confirmada" and arte.get("caminho") and Path(arte["caminho"]).exists():
+    # sem molde cadastrado, a resolução é estimada com o tamanho do pedido (sangria padrão de 1 mm)
+    g_res = g or ({"corte_mm": {"largura": it["tamanho_mm"], "altura": it["tamanho_mm"]}, "sangria_mm": 1.0}
+                  if it.get("tamanho_mm") else None)
+    if g_res is not None and st == "confirmada" and arte.get("caminho") and Path(arte["caminho"]).exists():
         try:
             info = artes.abrir_info(arte["caminho"])
-            geo = pdfgen.geometria_arte(g, pdfgen.ajuste_padrao(it), info)
+            geo = pdfgen.geometria_arte(g_res, pdfgen.ajuste_padrao(it), info)
             if geo["dpi"] < 300:
                 avisos.append(f"Resolução efetiva da arte ≈ {geo['dpi']:.0f} dpi (abaixo de 300).")
         except Exception as e:  # noqa: BLE001

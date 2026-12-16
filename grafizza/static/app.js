@@ -357,6 +357,7 @@ function renderConferir() {
         <div class="frase">${esc(fraseProduto(i))} <small>${esc(fraseKits(i))}</small></div>
         ${fraseConferencia(i)}
         ${frasePlano(i)}
+        ${(i.avisos || []).filter((t) => t.startsWith("Resolução")).map((t) => `<p class="st erro">⚠ A arte é pequena e pode sair borrada (${esc(t.match(/≈ \d+ dpi/) ? t.match(/≈ \d+ dpi/)[0] : "")}). Se puder, peça a imagem original ao cliente.</p>`).join("")}
         ${precisaFormato ? `<div class="linha"><span>Formato combinado com o cliente:</span><span class="escolha">
           <button data-formato="redondo" class="${i.formato === "redondo" ? "sel" : ""}">● Redondo</button><button data-formato="quadrado" class="${i.formato === "quadrado" ? "sel" : ""}">■ Quadrado</button></span></div>` : ""}
         ${i.pendencias.length ? `<ul>${i.pendencias.filter((t) => !(precisaFormato && t.startsWith("Escolha o formato"))).map((t) => `<li>${esc(traduzPendencia(t))}</li>`).join("")}</ul>` : ""}
@@ -514,7 +515,8 @@ function desenharAdesivo() {
     const dw = iw * k * esc_, dh = ih * k * esc_;
     c.drawImage(ED.img, cx + a.dx * esc_ - dw / 2, cy + a.dy * esc_ - dh / 2, dw, dh);
     const dpi = iw / ((iw * k) / 25.4);
-    $("#folha-info").innerHTML = `· resolução efetiva ≈ <b style="color:${dpi < 300 ? "var(--erro)" : "var(--ok)"}">${Math.round(dpi)} dpi</b>`;
+    // só avisa quando a arte é pequena demais para o tamanho (pode sair borrada); acima de 300 dpi não há o que fazer
+    $("#folha-info").innerHTML = dpi < 300 ? `· <span class="st erro">⚠ arte pequena: pode sair borrada (≈ ${Math.round(dpi)} dpi). Peça a imagem original ao cliente.</span>` : "";
   }
   c.restore();
   c.setLineDash([5, 4]); c.strokeStyle = "red"; c.lineWidth = 1; forma(cw, ch); c.stroke(); c.setLineDash([]);
