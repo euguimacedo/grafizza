@@ -179,3 +179,5 @@ small { color: var(--suave); }
 @media (max-width: 1100px) { nav span { display: none; } .inicio-grade { grid-template-columns: 1fr; } .modal-corpo { flex-direction: column; } .editor { flex: none; } }
 .faixa-demo { background: #f1edff; border: 1px solid #ddd3ff; color: #4b2fb0; border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; }
 .faixa-demo[hidden] { display: none; }
+.conferencia { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 13px; color: var(--suave); font-weight: 600; }
+.conferencia .sep { color: #c7cbd3; }

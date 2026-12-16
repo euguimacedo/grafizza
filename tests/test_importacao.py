@@ -82,3 +82,21 @@ def test_quantidade_em_formatos_variados():
 def test_prefere_coluna_quantidade_exata():
     m = importacao.sugerir_mapeamento(["Nº de Pedido da Plataforma", "Quantidade de Produtos", "Valor Total", "Quantidade"])
     assert m["quantidade"] == "Quantidade"
+
+
+def test_campos_de_conferencia_upseller(dados):
+    """Data/hora, cliente e valor vêm junto, sem confundir com 'Frete do Comprador' ou 'Hora do Pagamento'."""
+    import datetime as dt
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Nº de Pedido da Plataforma", "Hora do Pedido", "Hora do Pagamento", "Valor do Pedido",
+               "Valor Total de Produtos", "Frete do Comprador", "Nome de Usuário do Comprador", "SKU", "Variação", "Quantidade"])
+    ws.append(["2612150BXN198N", dt.datetime(2026, 12, 15, 2, 47, 19), "2026-12-15 02:47:25", 15.9, 15.9, 0.0,
+               "cliente_exemplo", "Indiv-Adesiv-Redond-3x3-100", "Redondo,100", 1])
+    arq = dados / "Export_Order_completo.xlsx"
+    wb.save(arq)
+    pv = importacao.previa(arq)
+    m = pv["mapeamento"]
+    assert (m["data_pedido"], m["cliente"], m["valor"]) == ("Hora do Pedido", "Nome de Usuário do Comprador", "Valor do Pedido")
+    (it,) = importacao.interpretar_previa(arq, m)["itens"]
+    assert (it["data_pedido"], it["cliente"], it["valor"], it["unidades"]) == ("2026-12-15T02:47:19", "cliente_exemplo", "15.9", 100)

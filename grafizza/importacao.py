@@ -18,7 +18,12 @@ CAMPOS = {
     "variacao": "Descrição da variação",
     "quantidade": "Quantidade comprada (kits)",
     "ident": "Identificação do item (opcional)",
+    "data_pedido": "Data e hora do pedido (opcional)",
+    "cliente": "Cliente / usuário (opcional)",
+    "valor": "Valor do pedido (opcional)",
 }
+# Campos só para conferência na tela (não vão para o PDF impresso).
+CAMPOS_CONFERENCIA = ("data_pedido", "cliente", "valor")
 OBRIGATORIOS = ("pedido", "quantidade")
 
 # Palavras-chave para sugerir o mapeamento quando ainda não há um salvo.
@@ -29,6 +34,17 @@ _PALAVRAS = {
     "variacao": ["variacao", "variation", "modelo"],
     "quantidade": ["quantidade", "qtd", "qty", "quantity"],
     "ident": ["id do item", "item id", "identificacao do item", "id do produto", "item"],
+    "data_pedido": ["hora do pedido", "data do pedido", "data de criacao", "criado em", "order time", "data"],
+    "cliente": ["nome de usuario do comprador", "usuario do comprador", "nome de usuario", "usuario",
+                "nome do comprador", "comprador", "cliente", "buyer"],
+    "valor": ["valor do pedido", "total do pedido", "valor total do pedido", "order total"],
+}
+# Colunas que parecem certas pelo nome, mas não são (ex.: "Frete do Comprador" não é o cliente).
+_EXCLUIR = {
+    "quantidade": ["valor", "total"],
+    "cliente": ["frete", "valor", "total", "endereco", "telefone", "cpf", "cep", "cidade", "estado", "email"],
+    "valor": ["produto", "frete", "desconto", "comissao", "lucro"],
+    "data_pedido": ["pagamento", "envio", "saida", "retirada", "prazo", "programado", "etiqueta"],
 }
 
 
@@ -123,7 +139,7 @@ def sugerir_mapeamento(cabecalhos, salvo=None) -> dict:
                 break
         for p in ([] if achou else palavras):    # 2º: nome que contém a palavra
             for c, n in zip(cabecalhos, norm):
-                if c and c not in usados and p in n and not (campo == "quantidade" and ("valor" in n or "total" in n)):
+                if c and c not in usados and p in n and not any(x in n for x in _EXCLUIR.get(campo, [])):
                     achou = c
                     break
             if achou:
@@ -200,6 +216,7 @@ def extrair_itens(caminho, mapeamento: dict, linha_cabecalho=None, guardar_bruto
             "sku": sku,
             "variacao": val(l, "variacao"),
             "ident": val(l, "ident"),
+            **{c: val(l, c) for c in CAMPOS_CONFERENCIA},
             "kits": _qtd(val(l, "quantidade")),
         })
         if guardar_bruto:
@@ -219,5 +236,6 @@ def interpretar_previa(caminho, mapeamento: dict, linha_cabecalho=None, limite=3
     for it in itens[:limite]:
         skus.resolver_item(it, regras, cat)
         out.append({k: it.get(k) for k in ("linha", "pedido", "sku", "variacao", "kits", "tamanho_mm", "formato",
-                                            "unidades_kit", "unidades", "regra_status", "quantidade_texto")})
+                                            "unidades_kit", "unidades", "regra_status", "quantidade_texto",
+                                            "data_pedido", "cliente", "valor")})
     return {"itens": out, "faltando": [], "total": len(itens)}

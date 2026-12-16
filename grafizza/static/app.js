@@ -32,6 +32,27 @@ function fraseProduto(i) {
   const partes = [i.tamanho_mm ? cm(i.tamanho_mm) : null, i.formato ? cap(i.formato) : null, i.unidades ? `${fmt(i.unidades)} un.` : null].filter(Boolean);
   return partes.join(" · ") || "Produto não identificado";
 }
+/* Dados para conferir com o UpSeller: cliente · data/hora · valor (só na tela, não vão para o PDF) */
+function fmtData(t) {
+  const m = String(t || "").match(/(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+  if (m) return `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}`;
+  const d = String(t || "").match(/(\d{4})-(\d{2})-(\d{2})/);
+  return d ? `${d[3]}/${d[2]}/${d[1]}` : String(t || "");
+}
+function fmtValor(v) {
+  let t = String(v ?? "").replace(/[^\d.,-]/g, "");
+  if (!t) return "";
+  if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
+  const n = parseFloat(t);
+  return isNaN(n) ? String(v) : n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
+function fraseConferencia(i) {
+  const partes = [];
+  if (i.cliente) partes.push(`👤 ${esc(i.cliente)}`);
+  if (i.data_pedido) partes.push(`🕒 ${esc(fmtData(i.data_pedido))}`);
+  if (i.valor) partes.push(`💲 ${esc(fmtValor(i.valor))}`);
+  return partes.length ? `<div class="conferencia">${partes.join('<span class="sep">·</span>')}</div>` : "";
+}
 function fraseKits(i) { return i.kits > 1 ? `${i.kits} kits de ${fmt(i.unidades_kit)}` : ""; }
 
 /* ------------------------------------------------------------------ navegação */
@@ -138,6 +159,7 @@ async function atualizarLeitura() {
   el.innerHTML = `<p class="dica">Encontrei ${plural(r.total, "pedido", "pedidos")}. Veja se está certo:</p>
     ${r.itens.map((i) => `<div class="leitura-cartao"><div><div class="pedido">Pedido ${esc(i.pedido)}</div>
       <div class="frase">${esc(fraseProduto(i))} <small>${esc(fraseKits(i))}</small></div>
+      ${fraseConferencia(i)}
       ${!i.kits ? `<small>Na coluna de quantidade veio: “${esc(i.quantidade_texto || "vazio")}”. Escolha abaixo a coluna certa.</small>` : ""}</div>${st(i)}</div>`).join("")}
     ${algumSemKit ? `<p class="st erro">Confira em “Ajustar colunas” qual coluna tem a quantidade comprada.</p>` : ""}
     ${r.total > r.itens.length ? `<p class="dica">… e mais ${r.total - r.itens.length}.</p>` : ""}`;
@@ -190,6 +212,7 @@ function renderArtes() {
         : `<div class="miniatura vazia"><div><b>Cole a arte aqui</b>clique e aperte Ctrl+V<br>ou arraste a imagem</div></div>`}
       <div class="pedido-num">Pedido ${esc(i.pedido)}</div>
       <div class="frase">${esc(fraseProduto(i))}${i.itens_no_pedido > 1 ? ` <small>· 1 de ${i.itens_no_pedido} itens do pedido</small>` : ""}</div>
+      ${fraseConferencia(i)}
       <div>${statusArte(a)}</div>
       ${a.status === "sugerida" ? `<button class="primario" data-confirmar="${esc(a.caminho)}">✓ Sim, é esta a arte</button>
         ${cands.length ? `<button class="link" data-outras>não é esta — ver outras</button>` : ""}` : ""}
@@ -320,6 +343,7 @@ function renderConferir() {
       <div>
         <div class="pedido-num">Pedido ${esc(i.pedido)}</div>
         <div class="frase">${esc(fraseProduto(i))} <small>${esc(fraseKits(i))}</small></div>
+        ${fraseConferencia(i)}
         ${frasePlano(i)}
         ${precisaFormato ? `<div class="linha"><span>Formato combinado com o cliente:</span><span class="escolha">
           <button data-formato="redondo" class="${i.formato === "redondo" ? "sel" : ""}">● Redondo</button><button data-formato="quadrado" class="${i.formato === "quadrado" ? "sel" : ""}">■ Quadrado</button></span></div>` : ""}
@@ -388,7 +412,7 @@ function renderGerar() {
     <div class="cartao">
       <ul class="lista-simples">${prontos.map((i) => `<li><input type="checkbox" class="g-sel" value="${i.id}" checked>
         ${i.arte && i.arte.caminho ? `<img src="${imgUrl(i.arte.caminho, 120)}" style="width:44px;height:44px;object-fit:contain;border-radius:8px;border:1px solid var(--linha)">` : ""}
-        <div style="flex:1"><b>Pedido ${esc(i.pedido)}</b><br><small>${esc(fraseProduto(i))}</small></div>
+        <div style="flex:1"><b>Pedido ${esc(i.pedido)}</b><br><small>${esc(fraseProduto(i))}${i.cliente ? " · " + esc(i.cliente) : ""}</small></div>
         <div style="text-align:right"><b>${plural(i.plano.n_folhas, "folha", "folhas")}</b><br><small class="corte-info">${[...new Set(i.plano.folhas.map((f) => f.plt))].map(esc).join(" e ")}</small></div></li>`).join("")}</ul>
       ${pend.length ? `<p class="dica">⚠ ${plural(pend.length, "pedido ainda precisa", "pedidos ainda precisam")} de atenção na etapa Conferir e não ${pend.length === 1 ? "entra" : "entram"} agora.</p>` : ""}
       <div class="linha" style="margin-top:12px"><button id="btn-gerar" class="primario grande">🖨 Gerar PDFs para imprimir</button></div>
