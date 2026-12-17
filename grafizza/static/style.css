@@ -195,3 +195,10 @@ small { color: var(--suave); }
 .leg-exemplos { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 4px; }
 .leg-amostra { display: inline-block; border: 1.5px dashed #c026d3; border-radius: 4px; padding: 6px 12px; font: 700 13px Helvetica, Arial, sans-serif; color: #000; background: #fff; align-self: flex-start; }
 .filtros[hidden] { display: none; }
+.bloco-previa { border: 1px solid var(--linha); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+.bloco-topo { display: flex; justify-content: space-between; align-items: center; } .bloco-topo h3 { margin: 0 0 6px; }
+.lista-colunas { max-height: 420px; overflow: auto; border: 1px solid var(--linha); border-radius: 10px; }
+.canal { background: var(--tinta); color: var(--turq); padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 800; }
+.grupo-fila { border: 1px solid var(--linha); border-radius: 12px; margin-bottom: 12px; overflow: hidden; }
+.grupo-fila-cab { display: flex; gap: 14px; align-items: center; background: var(--turq-claro); padding: 10px 14px; } .grupo-fila-cab b { flex: 1; color: var(--tinta); }
+.grupo-fila ul { padding: 0 14px; }

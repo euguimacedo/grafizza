@@ -80,6 +80,40 @@ def importar_arquivo(caminho, mapeamento, linha_cabecalho=None, nome=None) -> di
     return criar(itens, nome=nome, origem=Path(caminho).name, mapeamento=mapeamento)
 
 
+def importar_varios(entradas, nome=None) -> dict:
+    """Um lote com várias planilhas (ex.: Shopee + TikTok Shop + Mercado Livre).
+
+    entradas: [{"caminho", "mapeamento", "linha_cabecalho", "nome_arquivo", "canal"}].
+    Cada item guarda o canal e o arquivo de origem. O mesmo pedido/SKU/variação vindo de duas planilhas
+    (ex.: o pedido da Shopee também aparece no UpSeller) entra uma vez só."""
+    from .importacao import guardar_mapeamento
+    itens, vistos, repetidos, nomes = [], {}, [], []
+    for e in entradas:
+        nome_arq = e.get("nome_arquivo") or Path(e["caminho"]).name
+        nomes.append(nome_arq)
+        lidos = extrair_itens(e["caminho"], e["mapeamento"], e.get("linha_cabecalho"))
+        for it in lidos:
+            chave = (it["pedido"].strip().lower(), it.get("sku", "").strip().lower(), it.get("variacao", "").strip().lower())
+            if chave in vistos and vistos[chave] != nome_arq:
+                repetidos.append(it["pedido"])
+                continue
+            vistos.setdefault(chave, nome_arq)
+            # canal de verdade: pela coluna "Plataformas" (UpSeller) ou pelo tipo da planilha
+            canal = e.get("canal") or ""
+            plat = it.get("plataforma", "")
+            it["canal"] = f"{plat} (UpSeller)" if plat and canal == "UpSeller" else (plat or canal)
+            it["arquivo"] = nome_arq
+            itens.append(it)
+        guardar_mapeamento(e["mapeamento"])
+    if not itens:
+        raise ValueError("Nenhum pedido encontrado nas planilhas com as colunas escolhidas.")
+    lote = criar(itens, nome=nome, origem=", ".join(nomes),
+                 mapeamento=entradas[0]["mapeamento"] if len(entradas) == 1 else None)
+    lote["repetidos_ignorados"] = repetidos
+    lote["canais"] = sorted({e.get("canal") for e in entradas if e.get("canal")})
+    return salvar(lote)
+
+
 def item(lote, iid):
     for it in lote["itens"]:
         if it["id"] == iid:
@@ -221,15 +255,35 @@ def gerar(lote_id, item_ids=None, progresso=None) -> dict:
         pasta = pasta.with_name(agora.strftime("%Y%m%d-%H%M%S") + f"-{k}")
         k += 1
     pasta.mkdir(parents=True)
+    # Fila de impressão agrupada por tamanho: 3x3 antes de 4x4..., e dentro do tamanho por formato e PLT.
+    # Cada grupo (um arquivo de corte) vai numa pasta numerada: imprime tudo da pasta 1, corta com o PLT dela,
+    # depois a pasta 2... trocando o gabarito de corte uma vez só por tamanho.
+    grupos = {}
+    for it, a in prontos:
+        f0 = a["plano"]["folhas"][0]
+        g0 = gabs[f0["gabarito_id"]]
+        chave = (g0["corte_mm"]["largura"], g0["corte_mm"]["altura"], g0.get("formato", ""), f0["plt"] or "", g0["id"])
+        grupos.setdefault(chave, []).append((it, a))
+    ordem = sorted(grupos, key=lambda k: (k[0], k[1], {"redondo": 0, "quadrado": 1}.get(k[2], 2), k[3]))
+    prontos = []
+    nomes_grupo = {}
+    for i, chave in enumerate(ordem, start=1):
+        w, h, formato, plt, _ = chave
+        nomes_grupo[chave] = (i, f"{i} - {pdfgen.fmt_mm(w / 10)}x{pdfgen.fmt_mm(h / 10)}cm {formato.capitalize()} - {plt}".strip(" -"))
+        prontos += [(it, a, chave) for it, a in sorted(grupos[chave], key=lambda x: x[0]["pedido"])]
     usados, linhas, erros = set(), [], []
     total = len(prontos)
-    for n, (it, a) in enumerate(prontos, start=1):
+    for n, (it, a, chave) in enumerate(prontos, start=1):
         if progresso:
             progresso(n - 1, total, f"Pedido {it['pedido']} — {it.get('sku', '')}")
         plano = a["plano"]
+        num_grupo, nome_grupo = nomes_grupo[chave]
+        sub = re.sub(r'[<>:"/\\|?*]+', "-", nome_grupo)
+        (pasta / sub).mkdir(exist_ok=True)
         nome = nome_pdf(it, plano, usados)
         try:
-            r = pdfgen.gerar_pdf_item(it, plano, gabs, pasta / nome)
+            r = pdfgen.gerar_pdf_item(it, plano, gabs, pasta / sub / nome)
+            nome = f"{sub}/{nome}"
         except Exception as e:  # noqa: BLE001
             erros.append({"pedido": it["pedido"], "sku": it.get("sku"), "erro": str(e)})
             continue
@@ -244,15 +298,19 @@ def gerar(lote_id, item_ids=None, progresso=None) -> dict:
                 "paginas": f"{s['de']}" if s["de"] == s["ate"] else f"{s['de']}-{s['ate']}",
                 "folhas_neste_plt": s["folhas"], "unidades_neste_plt": s["unidades"],
                 "varios_plts": len(paginacao.segmentos(plano)) > 1, "dpi": r["dpi_efetivo"],
+                "grupo": num_grupo, "pasta_grupo": sub, "tamanho_mm": chave[0], "formato": chave[2],
+                "canal": it.get("canal", ""),
             })
     if progresso:
         progresso(total, total, "Gravando lista de produção")
-    linhas.sort(key=lambda l: (l["gabarito"], l["plt"], l["pedido"], l["pdf"]))
+    linhas.sort(key=lambda l: (l["grupo"], l["pedido"], l["pdf"]))
     _lista_csv(pasta / "lista_producao.csv", linhas)
     _lista_xlsx(pasta / "lista_producao.xlsx", linhas, lote)
     _lista_pdf(pasta / "lista_producao.pdf", linhas, lote, ignorados)
     resultado = {
         "pasta": str(pasta), "data": agora.isoformat(timespec="seconds"), "gerados": len(prontos) - len(erros),
+        "grupos": [{"numero": nomes_grupo[k][0], "pasta": re.sub(r'[<>:"/\\|?*]+', "-", nomes_grupo[k][1]),
+                    "tamanho_mm": k[0], "formato": k[2], "plt": k[3]} for k in ordem],
         "erros": erros, "linhas": linhas,
         "pendentes": [{"pedido": it["pedido"], "sku": it.get("sku"), "pendencias": a["pendencias"]}
                       for it, a in ignorados],
@@ -342,11 +400,11 @@ def _lista_xlsx(caminho, linhas, lote):
     ws["A1"].font = Font(bold=True, size=13)
     atual = None
     for l in linhas:
-        if (l["gabarito"], l["plt"]) != atual:
-            atual = (l["gabarito"], l["plt"])
+        if l.get("grupo") != atual:
+            atual = l.get("grupo")
             ws.append([])
-            tot = sum(x["folhas_neste_plt"] for x in linhas if x["gabarito"] == l["gabarito"] and x["plt"] == l["plt"])
-            ws.append([f"GABARITO: {l['gabarito']}   |   PLT: {l['plt']}   |   {tot} folha(s)"])
+            tot = sum(x["folhas_neste_plt"] for x in linhas if x.get("grupo") == atual)
+            ws.append([f"{l.get('grupo', '')}. PASTA: {l.get('pasta_grupo', '')}   |   PLT: {l['plt']}   |   {tot} folha(s)"])
             ws.cell(ws.max_row, 1).font = Font(bold=True)
             ws.cell(ws.max_row, 1).fill = PatternFill("solid", fgColor="FFE08A")
             ws.append([c[1] for c in CAB_LISTA])
@@ -375,14 +433,15 @@ def _lista_pdf(caminho, linhas, lote, ignorados):
                     "Na CamPro, selecionar no U Disk o PLT indicado para cada grupo.", est["Normal"])]
     grupos = {}
     for l in linhas:
-        grupos.setdefault((l["gabarito"], l["plt"]), []).append(l)
-    for (gnome, plt), ls in grupos.items():
+        grupos.setdefault(l.get("grupo"), []).append(l)
+    for _, ls in grupos.items():
         tot = sum(x["folhas_neste_plt"] for x in ls)
-        el += [Spacer(1, 10), Paragraph(f"<b>GABARITO:</b> {gnome} &nbsp; | &nbsp; <b>PLT:</b> {plt} "
-                                        f"&nbsp; | &nbsp; {tot} folha(s)", est["Heading3"])]
+        plt, pasta_g = ls[0]["plt"], ls[0].get("pasta_grupo", "")
+        el += [Spacer(1, 10), Paragraph(f"<b>{ls[0].get('grupo', '')}. Pasta:</b> {pasta_g} &nbsp; | &nbsp; "
+                                        f"<b>PLT:</b> {plt} &nbsp; | &nbsp; {tot} folha(s)", est["Heading3"])]
         dados = [["PDF", "Págs.", "Folhas", "Pedido", "SKU", "Pedida", "Impressa", "Brinde"]]
         for l in ls:
-            pdf_txt = l["pdf"] + (" *" if l["varios_plts"] else "")
+            pdf_txt = l["pdf"].split("/")[-1] + (" *" if l["varios_plts"] else "")
             dados.append([pdf_txt, l["paginas"], l["folhas_neste_plt"], l["pedido"], l["sku"],
                           pdfgen.fmt_int(l["qtd_pedida"]), pdfgen.fmt_int(l["qtd_impressa"]), l["extras"]])
         t = Table(dados, repeatRows=1, colWidths=[290, 45, 45, 110, 100, 55, 55, 45])

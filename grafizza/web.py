@@ -98,12 +98,22 @@ def importar_interpretar():
 
 @app.post("/api/importar/confirmar")
 def importar_confirmar():
+    """Cria o lote a partir de uma ou várias planilhas (cada uma com o seu mapeamento de colunas)."""
     d = request.get_json()
-    destino = config.sub("cache") / f"import_{Path(d['token']).name}"
-    mapa = {k: v for k, v in (d.get("mapeamento") or {}).items() if v}
-    lote = L.importar_arquivo(destino, mapa, d.get("linha_cabecalho"), d.get("nome") or None)
-    lote["arquivo_origem"] = d.get("nome_arquivo") or lote["arquivo_origem"]
-    L.salvar(lote)
+    arquivos = d.get("arquivos") or [d]
+    entradas = []
+    for a in arquivos:
+        caminho = config.sub("cache") / f"import_{Path(a['token']).name}"
+        mapa = {k: v for k, v in (a.get("mapeamento") or {}).items() if v}
+        faltando = [importacao.CAMPOS[c] for c in importacao.OBRIGATORIOS if not mapa.get(c)]
+        if faltando:
+            raise ValueError(f"{a.get('nome_arquivo', 'Planilha')}: escolha a coluna de " + " e ".join(faltando) + ".")
+        canal = a.get("canal")
+        if canal is None:
+            canal = importacao.detectar_canal(importacao.previa(caminho, a.get("linha_cabecalho"))["cabecalhos"])
+        entradas.append({"caminho": caminho, "mapeamento": mapa, "linha_cabecalho": a.get("linha_cabecalho"),
+                         "nome_arquivo": a.get("nome_arquivo") or caminho.name, "canal": canal})
+    lote = L.importar_varios(entradas, d.get("nome") or None)
     return jsonify(L.analisar(lote))
 
 

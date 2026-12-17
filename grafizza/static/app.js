@@ -54,6 +54,7 @@ function fmtValor(v) {
 }
 function fraseConferencia(i) {
   const partes = [];
+  if (i.canal) partes.push(`<span class="canal">${esc(i.canal)}</span>`);
   if (i.cliente) partes.push(`👤 ${esc(i.cliente)}`);
   if (i.data_pedido) partes.push(`🕒 ${esc(fmtData(i.data_pedido))}`);
   if (i.valor) partes.push(`💲 ${esc(fmtValor(i.valor))}`);
@@ -104,83 +105,114 @@ function setLote(l) {
 }
 
 /* ------------------------------------------------------------------ 1. pedidos */
+/* Uma ou várias planilhas (UpSeller, Shopee, TikTok Shop, Mercado Livre) viram UM lote. */
 const zona = $("#soltar-import");
 zona.addEventListener("dragover", (e) => { e.preventDefault(); zona.classList.add("sobre"); });
 zona.addEventListener("dragleave", () => zona.classList.remove("sobre"));
-zona.addEventListener("drop", (e) => { e.preventDefault(); zona.classList.remove("sobre"); if (e.dataTransfer.files[0]) enviarPlanilha(e.dataTransfer.files[0]); });
-$("#arq-import").addEventListener("change", (e) => { if (e.target.files[0]) enviarPlanilha(e.target.files[0]); e.target.value = ""; });
+zona.addEventListener("drop", (e) => { e.preventDefault(); zona.classList.remove("sobre"); adicionarPlanilhas([...e.dataTransfer.files]); });
+$("#arq-import").addEventListener("change", (e) => { adicionarPlanilhas([...e.target.files]); e.target.value = ""; });
 
-let previa = null;
-async function enviarPlanilha(arquivo, linhaCab) {
-  const fd = new FormData();
-  if (arquivo) fd.append("arquivo", arquivo); else { fd.append("token", previa.token); fd.append("nome_arquivo", previa.nome_arquivo); }
-  if (linhaCab) fd.append("linha_cabecalho", linhaCab);
-  const p = await tenta(() => api("/api/importar/previa", { method: "POST", body: fd }));
-  if (p) { previa = p; renderPrevia(); }
+S.previas = [];
+async function adicionarPlanilhas(arquivos) {
+  for (const arq of arquivos) {
+    if (!/\.(xlsx|xlsm|csv|txt)$/i.test(arq.name)) { aviso(`${arq.name}: use planilhas .xlsx ou .csv.`, true); continue; }
+    const fd = new FormData(); fd.append("arquivo", arq);
+    const p = await tenta(() => api("/api/importar/previa", { method: "POST", body: fd }));
+    if (p) S.previas.push(Object.assign(p, { leitura: null }));
+  }
+  renderPrevias();
 }
-function lerMapeamento() { const m = {}; $$("#previa-import select[data-campo]").forEach((s) => (m[s.dataset.campo] = s.value)); return m; }
-function renderPrevia() {
-  const p = previa;
-  const opc = (campo) => `<select data-campo="${campo}"><option value="">— não usar —</option>${p.cabecalhos.map((c) =>
-    `<option ${p.mapeamento[campo] === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>`;
-  $("#previa-import").innerHTML = `
-    <div class="resultado-import">
-      <h3>📄 ${esc(p.nome_arquivo)} ${p.canal ? `<span class="st info">planilha ${esc(p.canal)}</span>` : ""}</h3>
-      <div id="leitura-import"></div>
-      <div class="campos" style="margin-top:12px"><label>Nome do lote (opcional) <input type="text" id="nome-lote" placeholder="ex.: Shopee manhã"></label></div>
-      <div class="linha" style="margin-top:14px"><button class="primario grande" id="btn-importar">Importar</button>
-        <button class="link" id="btn-cancelar-import">cancelar</button></div>
-      <details id="det-colunas" ${Object.keys(p.mapeamento).length < 2 ? "open" : ""}><summary class="dica">As informações saíram erradas? Ajustar colunas da planilha</summary>
-        <div class="campos" style="margin-top:10px">
-          ${Object.entries(p.campos).map(([k, v]) => `<label>${esc(v)}${["pedido", "quantidade"].includes(k) ? " *" : ""} ${opc(k)}</label>`).join("")}
-          <label>Linha do cabeçalho <input type="number" id="linha-cab" min="1" value="${p.linha_cabecalho}"></label>
-        </div>
-        <p class="dica">O Grafizza lembra dessas escolhas para os próximos lotes.</p>
-        <details class="todas-colunas"><summary class="dica">Ver todas as colunas da planilha (${p.cabecalhos.length}) e o que veio no 1º pedido</summary>
-          <div id="lista-colunas"></div></details>
-      </details>
-    </div>`;
-  $("#linha-cab").addEventListener("change", (e) => enviarPlanilha(null, e.target.value));
-  $$("#previa-import select[data-campo]").forEach((sel) => sel.addEventListener("change", () => { atualizarLeitura(); listarColunas(); }));
-  listarColunas();
-  $("#btn-cancelar-import").addEventListener("click", () => { previa = null; $("#previa-import").innerHTML = ""; });
-  $("#btn-importar").addEventListener("click", async () => {
-    const l = await tenta(() => api("/api/importar/confirmar", { method: "POST", json: {
-      token: p.token, nome_arquivo: p.nome_arquivo, mapeamento: lerMapeamento(), linha_cabecalho: +$("#linha-cab").value, nome: $("#nome-lote").value } }));
-    if (l) { aviso(`Pronto! ${plural(l.itens.length, "pedido importado", "pedidos importados")}.`); $("#previa-import").innerHTML = ""; previa = null; setLote(l); abrirAba("artes"); }
+async function recarregarPrevia(i, linhaCab) {
+  const p = S.previas[i], fd = new FormData();
+  fd.append("token", p.token); fd.append("nome_arquivo", p.nome_arquivo); fd.append("linha_cabecalho", linhaCab);
+  const novo = await tenta(() => api("/api/importar/previa", { method: "POST", body: fd }));
+  if (novo) { S.previas[i] = Object.assign(novo, { leitura: null }); renderPrevias(); }
+}
+function lerMapeamento(i) {
+  const m = {}; $$(`.bloco-previa[data-i="${i}"] select[data-campo]`).forEach((s) => (m[s.dataset.campo] = s.value)); return m;
+}
+function renderPrevias() {
+  const el = $("#previa-import");
+  if (!S.previas.length) { el.innerHTML = ""; return; }
+  el.innerHTML = `<div class="resultado-import">
+    ${S.previas.map((p, i) => {
+      const opc = (campo) => `<select data-campo="${campo}"><option value="">— não usar —</option>${p.cabecalhos.map((c) =>
+        `<option ${p.mapeamento[campo] === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>`;
+      return `<div class="bloco-previa" data-i="${i}">
+        <div class="bloco-topo"><h3>📄 ${esc(p.nome_arquivo)} ${p.canal ? `<span class="st info">${esc(p.canal)}</span>` : ""}</h3>
+          <button class="link" data-remover-planilha>tirar</button></div>
+        <div class="leitura"></div>
+        <details class="det-colunas" ${Object.keys(p.mapeamento).length < 2 ? "open" : ""}><summary class="dica">As informações saíram erradas? Ajustar colunas desta planilha</summary>
+          <div class="campos" style="margin-top:10px">
+            ${Object.entries(p.campos).map(([k, v]) => `<label>${esc(v)}${["pedido", "quantidade"].includes(k) ? " *" : ""} ${opc(k)}</label>`).join("")}
+            <label>Linha do cabeçalho <input type="number" class="linha-cab" min="1" value="${p.linha_cabecalho}"></label>
+          </div>
+          <p class="dica">O Grafizza lembra dessas escolhas para as próximas planilhas deste tipo.</p>
+          <details class="todas-colunas"><summary class="dica">Ver todas as colunas da planilha (${p.cabecalhos.length}) e o que veio no 1º pedido</summary>
+            <div class="lista-colunas"></div></details>
+        </details>
+      </div>`;
+    }).join("")}
+    <p class="dica">Tem pedidos de outro canal? <b>Arraste mais uma planilha</b> na área acima: tudo vira um lote só, e pedidos repetidos entram uma vez.</p>
+    <div class="campos" style="margin-top:6px"><label>Nome do lote (opcional) <input type="text" id="nome-lote" placeholder="ex.: Produção 17/12"></label></div>
+    <div class="linha" style="margin-top:14px"><button class="primario grande" id="btn-importar">Importar</button>
+      <button class="link" id="btn-cancelar-import">cancelar</button></div>
+  </div>`;
+  S.previas.forEach((p, i) => {
+    const bloco = $(`.bloco-previa[data-i="${i}"]`);
+    $$("select[data-campo]", bloco).forEach((sel) => sel.addEventListener("change", () => atualizarLeitura(i)));
+    $(".linha-cab", bloco).addEventListener("change", (e) => recarregarPrevia(i, e.target.value));
+    $("[data-remover-planilha]", bloco).addEventListener("click", () => { S.previas.splice(i, 1); renderPrevias(); });
+    atualizarLeitura(i);
   });
-  atualizarLeitura();
+  $("#btn-cancelar-import").addEventListener("click", () => { S.previas = []; renderPrevias(); });
+  $("#btn-importar").addEventListener("click", async () => {
+    const arquivos = S.previas.map((p, i) => ({ token: p.token, nome_arquivo: p.nome_arquivo, canal: p.canal || "",
+      mapeamento: lerMapeamento(i), linha_cabecalho: +$(`.bloco-previa[data-i="${i}"] .linha-cab`).value }));
+    const l = await tenta(() => api("/api/importar/confirmar", { method: "POST", json: { arquivos, nome: $("#nome-lote").value } }));
+    if (!l) return;
+    const rep = (l.repetidos_ignorados || []).length;
+    aviso(`Pronto! ${plural(l.itens.length, "pedido importado", "pedidos importados")}${rep ? ` · ${rep} repetido(s) entre as planilhas, importado(s) uma vez só` : ""}.`);
+    S.previas = []; renderPrevias(); setLote(l); abrirAba("artes");
+  });
 }
-function listarColunas() {
-  const p = previa, el = $("#lista-colunas"); if (!p || !el) return;
-  const m = lerMapeamento(), usoDe = {};
+function listarColunas(i) {
+  const p = S.previas[i], el = $(`.bloco-previa[data-i="${i}"] .lista-colunas`); if (!p || !el) return;
+  const m = lerMapeamento(i), usoDe = {};
   Object.entries(m).forEach(([campo, col]) => { if (col) usoDe[col] = p.campos[campo].replace(" (opcional)", ""); });
   const l0 = p.linhas[0] || [];
   el.innerHTML = `<table class="tabela-colunas"><tr><th>Coluna da planilha</th><th>1º pedido</th><th>Usada como</th></tr>
     ${p.cabecalhos.map((c, k) => `<tr class="${usoDe[c] ? "usada" : ""} ${String(l0[k] ?? "").trim() ? "" : "vazia"}"><td>${esc(c)}</td>
       <td>${String(l0[k] ?? "").trim() ? esc(l0[k]) : "<small>vazio</small>"}</td><td>${usoDe[c] ? `<span class="st info">${esc(usoDe[c])}</span>` : ""}</td></tr>`).join("")}</table>`;
 }
-async function atualizarLeitura() {
-  const r = await tenta(() => api("/api/importar/interpretar", { method: "POST", json: { token: previa.token, mapeamento: lerMapeamento(), linha_cabecalho: +$("#linha-cab").value } }));
-  const el = $("#leitura-import"); if (!r || !el) return;
+async function atualizarLeitura(i) {
+  const p = S.previas[i], bloco = $(`.bloco-previa[data-i="${i}"]`); if (!p || !bloco) return;
+  listarColunas(i);
+  const r = await tenta(() => api("/api/importar/interpretar", { method: "POST", json: { token: p.token, mapeamento: lerMapeamento(i), linha_cabecalho: +$(".linha-cab", bloco).value } }));
+  const el = $(".leitura", bloco); if (!r || !el) return;
+  p.leitura = r;
   if (r.faltando.length) {
     el.innerHTML = `<p class="st atencao">⚠ Não encontrei a coluna de ${r.faltando.map(esc).join(" e ")}. Escolha abaixo.</p>`;
-    $("#det-colunas").open = true; $("#btn-importar").disabled = true; return;
+    $(".det-colunas", bloco).open = true;
+  } else {
+    const st = (x) => !x.kits ? `<span class="st erro">⚠ quantidade não encontrada</span>`
+      : x.regra_status === "desconhecida" || !x.unidades ? `<span class="st atencao">⚠ confirmar depois</span>`
+      : !x.formato ? `<span class="st atencao">escolher formato depois</span>` : `<span class="st ok">✓ entendido</span>`;
+    const algumSemKit = r.itens.some((x) => !x.kits);
+    if (algumSemKit) $(".det-colunas", bloco).open = true;
+    el.innerHTML = `<p class="dica">${plural(r.total, "pedido", "pedidos")} nesta planilha:</p>
+      ${r.itens.map((x) => `<div class="leitura-cartao"><div><div class="pedido">Pedido ${esc(x.pedido)}</div>
+        <div class="frase">${esc(fraseProduto(x))} <small>${esc(fraseKits(x))}</small></div>
+        ${fraseConferencia(x)}
+        ${!x.kits ? `<small>Na coluna de quantidade veio: “${esc(x.quantidade_texto || "vazio")}”. Escolha abaixo a coluna certa.</small>` : ""}</div>${st(x)}</div>`).join("")}
+      ${r.total > r.itens.length ? `<p class="dica">… e mais ${r.total - r.itens.length}.</p>` : ""}
+      ${algumSemKit ? `<p class="st erro">Confira em “Ajustar colunas” qual coluna tem a quantidade comprada.</p>` : ""}`;
   }
-  $("#btn-importar").disabled = !r.total;
-  $("#btn-importar").textContent = `Importar ${plural(r.total, "pedido", "pedidos")}`;
-  const st = (i) => !i.kits ? `<span class="st erro">⚠ quantidade não encontrada</span>`
-    : i.regra_status === "desconhecida" || !i.unidades ? `<span class="st atencao">⚠ confirmar depois</span>`
-    : !i.formato ? `<span class="st atencao">escolher formato depois</span>` : `<span class="st ok">✓ entendido</span>`;
-  const algumSemKit = r.itens.some((i) => !i.kits);
-  if (algumSemKit) $("#det-colunas").open = true;
-  el.innerHTML = `<p class="dica">Encontrei ${plural(r.total, "pedido", "pedidos")}. Veja se está certo:</p>
-    ${r.itens.map((i) => `<div class="leitura-cartao"><div><div class="pedido">Pedido ${esc(i.pedido)}</div>
-      <div class="frase">${esc(fraseProduto(i))} <small>${esc(fraseKits(i))}</small></div>
-      ${fraseConferencia(i)}
-      ${!i.kits ? `<small>Na coluna de quantidade veio: “${esc(i.quantidade_texto || "vazio")}”. Escolha abaixo a coluna certa.</small>` : ""}</div>${st(i)}</div>`).join("")}
-    ${algumSemKit ? `<p class="st erro">Confira em “Ajustar colunas” qual coluna tem a quantidade comprada.</p>` : ""}
-    ${r.total > r.itens.length ? `<p class="dica">… e mais ${r.total - r.itens.length}.</p>` : ""}`;
+  const prontas = S.previas.every((q) => q.leitura && !q.leitura.faltando.length);
+  const total = S.previas.reduce((t, q) => t + (q.leitura ? q.leitura.total : 0), 0);
+  const btn = $("#btn-importar");
+  btn.disabled = !prontas || !total;
+  btn.textContent = `Importar ${plural(total, "pedido", "pedidos")}${S.previas.length > 1 ? ` de ${S.previas.length} planilhas` : ""}`;
 }
 async function carregarLotes() {
   const ls = await tenta(() => api("/api/lotes")); if (!ls) return;
@@ -441,11 +473,14 @@ function renderGerar() {
       ${pend.length ? `<div class="numero"><b>${pend.length}</b><span>ficam para depois</span></div>` : ""}
     </div>
     <div class="cartao">
-      <ul class="lista-simples">${prontos.map((i) => `<li><input type="checkbox" class="g-sel" value="${i.id}" checked>
+      ${gruposDeImpressao(prontos).map((g, k) => `<div class="grupo-fila">
+        <div class="grupo-fila-cab"><b>${k + 1}. ${esc(g.titulo)}</b><span class="corte-info">${esc(g.plt)}</span><span>${plural(g.folhas, "folha", "folhas")}</span></div>
+        <ul class="lista-simples">${g.itens.map((i) => `<li><input type="checkbox" class="g-sel" value="${i.id}" checked>
         ${i.arte && i.arte.caminho ? `<img src="${imgUrl(i.arte.caminho, 120)}" style="width:44px;height:44px;object-fit:contain;border-radius:8px;border:1px solid var(--linha)">` : ""}
-        <div style="flex:1"><b>Pedido ${esc(i.pedido)}</b><br><small>${esc(fraseProduto(i))}${i.cliente ? " · " + esc(i.cliente) : ""}</small></div>
-        <div style="text-align:right"><b>${plural(i.plano.n_folhas, "folha", "folhas")}</b><br><small class="corte-info">${[...new Set(i.plano.folhas.map((f) => f.plt))].map(esc).join(" e ")}</small></div>
-        ${(S.lote.geracoes || []).length ? `<button class="mini" data-reimp="${i.id}" data-total="${i.plano.n_folhas}" title="Reimprimir uma folha que deu problema">Reimprimir folha</button>` : ""}</li>`).join("")}</ul>
+        <div style="flex:1"><b>Pedido ${esc(i.pedido)}</b><br><small>${esc(fraseProduto(i))}${i.canal ? " · " + esc(i.canal) : ""}${i.cliente ? " · " + esc(i.cliente) : ""}</small></div>
+        <div style="text-align:right"><b>${plural(i.plano.n_folhas, "folha", "folhas")}</b></div>
+        ${(S.lote.geracoes || []).length ? `<button class="mini" data-reimp="${i.id}" data-total="${i.plano.n_folhas}" title="Reimprimir uma folha que deu problema">Reimprimir folha</button>` : ""}</li>`).join("")}</ul></div>`).join("")}
+      <p class="dica">A impressão segue essa ordem: um tamanho de cada vez, para trocar o gabarito de corte uma vez só por tamanho.</p>
       ${pend.length ? `<p class="dica">⚠ ${plural(pend.length, "pedido ainda precisa", "pedidos ainda precisam")} de atenção na etapa Conferir e não ${pend.length === 1 ? "entra" : "entram"} agora.</p>` : ""}
       <div class="linha" style="margin-top:12px"><button id="btn-gerar" class="primario grande">🖨 Gerar PDFs para imprimir</button></div>
     </div>` : `<div class="cartao vazio">Nenhum pedido pronto ainda.<br>Termine a etapa <b>Conferir</b> para liberar a impressão.</div>`;
@@ -454,6 +489,17 @@ function renderGerar() {
   const hist = (S.lote.geracoes || []).slice().reverse();
   $("#historico").innerHTML = hist.length ? `<ul class="lista-simples">${hist.map((g) => `<li><div style="flex:1"><b>${esc(new Date(g.data).toLocaleString("pt-BR"))}</b> · ${g.reposicao ? `🔁 reposição · ${esc(g.reposicao)}` : plural(g.gerados, "PDF", "PDFs")}</div><button class="mini" data-abrir="${esc(g.pasta)}">Abrir pasta</button></li>`).join("")}</ul>` : `<p class="dica">Nenhuma ainda.</p>`;
   $$("#historico [data-abrir]").forEach((b) => b.addEventListener("click", () => abrirPasta(b.dataset.abrir)));
+}
+/* Fila de impressão: agrupa por tamanho (3x3, 4x4...), formato e arquivo de corte, na ordem em que vai imprimir */
+function gruposDeImpressao(itens) {
+  const grupos = {};
+  itens.forEach((i) => {
+    const f0 = i.plano.folhas[0];
+    const chave = `${String(i.tamanho_mm).padStart(4, "0")}|${i.formato === "redondo" ? 0 : 1}|${f0.plt}`;
+    (grupos[chave] ||= { titulo: `${cm(i.tamanho_mm)} ${cap(i.formato)}`, plt: f0.plt, folhas: 0, itens: [] });
+    grupos[chave].itens.push(i); grupos[chave].folhas += i.plano.n_folhas;
+  });
+  return Object.keys(grupos).sort().map((k) => { grupos[k].itens.sort((a, b) => a.pedido.localeCompare(b.pedido)); return grupos[k]; });
 }
 /* Reposição: reimprime folha(s) de um pedido, iguais às originais, com -R na legenda (ex.: F08/10-R) */
 function ligarReimprimir(raiz) {
@@ -499,16 +545,16 @@ async function gerarLote() {
   passo();
 }
 function mostrarResultado(r) {
-  const grupos = {}; r.linhas.forEach((l) => ((grupos[l.plt + "|" + l.gabarito] ||= []).push(l)));
+  const grupos = {}; r.linhas.forEach((l) => ((grupos[String(l.grupo).padStart(3, "0")] ||= []).push(l)));
   const arq = (n) => `/api/arquivo?caminho=${encodeURIComponent(r.pasta + (r.pasta.includes("\\") ? "\\" : "/") + n)}`;
   $("#resultado-gerar").innerHTML = `
     <div class="sucesso"><h2>✓ Pronto! ${plural(r.gerados, "PDF gerado", "PDFs gerados")}</h2>
-      <p>Imprima a <b>100% (tamanho real)</b> na Konica. Depois, na plotter, selecione no U Disk o arquivo de corte indicado em cada grupo.</p>
+      <p>Os PDFs estão em pastas numeradas, uma por tamanho. Imprima a <b>100% (tamanho real)</b> na Konica tudo da pasta 1, corte com o arquivo indicado, depois a pasta 2, e assim por diante.</p>
       <div class="linha"><button class="primario" id="abrir-res">📂 Abrir a pasta dos PDFs</button>
         <a href="${arq("lista_producao.pdf")}" target="_blank"><button>Lista para imprimir</button></a></div></div>
     ${r.erros.length ? `<div class="cartao"><b class="erros">Não consegui gerar:</b><ul>${r.erros.map((e) => `<li>Pedido ${esc(e.pedido)}: ${esc(e.erro)}</li>`).join("")}</ul></div>` : ""}
-    ${Object.values(grupos).map((ls, k) => `<div class="grupo-corte">
-      <div class="cab"><span>${k + 1}. Na plotter, selecione <b>${esc(ls[0].plt)}</b></span><span>${plural(ls.reduce((t, l) => t + l.folhas_neste_plt, 0), "folha", "folhas")}</span></div>
+    ${Object.keys(grupos).sort().map((k) => grupos[k]).map((ls) => `<div class="grupo-corte">
+      <div class="cab"><span>${ls[0].grupo}. ${esc(cm(ls[0].tamanho_mm))} ${esc(cap(ls[0].formato))} · pasta <b>“${esc(ls[0].pasta_grupo)}”</b> · na plotter, selecione <b>${esc(ls[0].plt)}</b></span><span>${plural(ls.reduce((t, l) => t + l.folhas_neste_plt, 0), "folha", "folhas")}</span></div>
       <ul class="lista-simples">${ls.map((l) => `<li><div style="flex:1"><b>Pedido ${esc(l.pedido)}</b> <small>· ${l.paginas === "1" ? "página 1" : "páginas " + esc(l.paginas)}${l.extras ? ` · +${fmt(l.extras)} de brinde` : ""}</small></div>
         <a href="${arq(l.pdf)}" target="_blank"><button class="mini">Abrir PDF</button></a>
         <button class="mini" data-reimp="${esc(l.item_id)}" data-total="${l.folhas_total}">Reimprimir folha</button></li>`).join("")}</ul></div>`).join("")}`;

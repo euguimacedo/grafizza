@@ -296,6 +296,9 @@ def extrair_itens(caminho, mapeamento: dict, linha_cabecalho=None, guardar_bruto
     idx = detectar_cabecalho(linhas) if linha_cabecalho is None else max(0, int(linha_cabecalho) - 1)
     cab = [c or f"Coluna {i + 1}" for i, c in enumerate(linhas[idx])]
     pos = {campo: cab.index(col) for campo, col in mapeamento.items() if col in cab}
+    # planilha do UpSeller: a coluna "Plataformas" diz de qual canal veio cada pedido (Shopee, TikTok...)
+    col_plat = next((i for i, c in enumerate(cab) if normalizar_texto(c) in ("plataformas", "plataforma", "canal",
+                                                                              "marketplace", "loja")), None)
     itens, ultimo_pedido = [], ""
 
     def val(l, campo):
@@ -325,6 +328,8 @@ def extrair_itens(caminho, mapeamento: dict, linha_cabecalho=None, guardar_bruto
             **{c: val(l, c) for c in CAMPOS_CONFERENCIA},
             "kits": _qtd(val(l, "quantidade")),
         })
+        if col_plat is not None and col_plat < len(l) and str(l[col_plat]).strip():
+            itens[-1]["plataforma"] = str(l[col_plat]).strip()
         if guardar_bruto:
             itens[-1]["quantidade_texto"] = val(l, "quantidade")
     return itens

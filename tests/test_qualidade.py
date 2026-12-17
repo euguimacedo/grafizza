@@ -13,7 +13,7 @@ def _gerar(dados, arte, kits=7):
     it = item("900001", kits=kits)
     confirmar_arte(it, arte)
     r = L.gerar(L.criar([it])["id"])
-    return next(Path(r["pasta"]).glob("PED-*.pdf"))
+    return next(Path(r["pasta"]).rglob("PED-*.pdf"))
 
 
 def test_jpeg_embutido_byte_a_byte(dados):

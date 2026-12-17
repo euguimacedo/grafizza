@@ -35,7 +35,7 @@ def test_dois_pedidos_4x4_mesmo_gabarito_marcas_e_posicoes_identicas(dados):
     lote = L.criar([i1, i2], nome="teste1")
     r = L.gerar(lote["id"])
     assert r["gerados"] == 2 and not r["erros"]
-    pdfs = sorted(Path(r["pasta"]).glob("PED-*.pdf"))
+    pdfs = sorted(Path(r["pasta"]).rglob("PED-*.pdf"))
     assert [p.name.split("_")[0] for p in pdfs] == ["PED-111111", "PED-222222"]
     p1, p2 = (PdfReader(str(p)) for p in pdfs)
     assert len(p1.pages) == len(p2.pages) == 10
@@ -106,7 +106,7 @@ def test_pedido_com_dois_itens_cada_um_com_sua_arte(dados):
     L.salvar(lote)
     r = L.gerar(lote["id"])
     assert r["gerados"] == 2
-    pdfs = {p.name: p for p in Path(r["pasta"]).glob("PED-*.pdf")}
+    pdfs = {p.name: p for p in Path(r["pasta"]).rglob("PED-*.pdf")}
     pa = next(p for n, p in pdfs.items() if "_ADV40Q_" in n)
     pb = next(p for n, p in pdfs.items() if "_ADV40Q100_" in n)
     ia, ib = imagens_xobject(pa), imagens_xobject(pb)
@@ -137,7 +137,7 @@ def test_mil_unidades_gabarito_70_com_autorizacao_50_extras(dados):
     an = L.analisar_item(lote, x)["plano"]
     assert (an["n_folhas"], an["pedidas"], an["impressas"], an["extras"]) == (15, 1000, 1050, 50)
     r = L.gerar(lote["id"])
-    pdf = next(Path(r["pasta"]).glob("PED-*.pdf"))
+    pdf = next(Path(r["pasta"]).rglob("PED-*.pdf"))
     rd = PdfReader(str(pdf))
     assert len(rd.pages) == 15
     assert "ID Ped.: 500001_4x4cm_Quad._1.000un._F01/15" in rd.pages[0].extract_text()
@@ -161,7 +161,7 @@ def test_mil_unidades_exatas_com_gabarito_parcial_de_20(dados):
     # lista de produção: correspondência página -> PLT
     segs = sorted((l["paginas"], l["plt"], l["folhas_neste_plt"]) for l in r["linhas"])
     assert segs == [("1-14", "DEMO_4X4_Q70.PLT", 14), ("15", "DEMO_4X4_Q20.PLT", 1)]
-    pdf = next(Path(r["pasta"]).glob("PED-*.pdf"))
+    pdf = next(Path(r["pasta"]).rglob("PED-*.pdf"))
     rd = PdfReader(str(pdf))
     assert len(colocacoes_imagens(rd.pages[14])) == 20
     # as 20 posições da folha parcial são as do gabarito parcial (sem recentralizar)
@@ -230,7 +230,7 @@ def test_pagina_sra3_exata_retrato_e_paisagem(dados):
     it = item("800001", kits=7)
     confirmar_arte(it, a)
     r = L.gerar(L.criar([it])["id"])
-    pg = PdfReader(str(next(Path(r["pasta"]).glob("PED-*.pdf")))).pages[0]
+    pg = PdfReader(str(next(Path(r["pasta"]).rglob("PED-*.pdf")))).pages[0]
     assert abs(float(pg.mediabox.width) - 320 * MM) < 0.01 and abs(float(pg.mediabox.height) - 450 * MM) < 0.01
     assert tamanho_pagina_mm(pg) == (320.0, 450.0)
     # paisagem cadastrada: 450 × 320
@@ -245,7 +245,7 @@ def test_pagina_sra3_exata_retrato_e_paisagem(dados):
     lote2["itens"][0]["regra_status"] = "confirmada"
     L.salvar(lote2)
     r = L.gerar(lote2["id"])
-    pg = PdfReader(str(next(Path(r["pasta"]).glob("PED-*.pdf")))).pages[0]
+    pg = PdfReader(str(next(Path(r["pasta"]).rglob("PED-*.pdf")))).pages[0]
     assert tamanho_pagina_mm(pg) == (450.0, 320.0)
     assert gabaritos.validar(gabaritos.carregar("sra3-paisagem-30r"))["erros"] == []
 
@@ -538,7 +538,7 @@ def test_reimprimir_folha_com_marca_de_reposicao(dados):
     lote["completar_folha"] = True
     L.salvar(lote)
     original = L.gerar(lote["id"])
-    pdf_orig = PdfReader(str(next(Path(original["pasta"]).glob("PED-*.pdf"))))
+    pdf_orig = PdfReader(str(next(Path(original["pasta"]).rglob("PED-*.pdf"))))
     r = L.reimprimir(lote["id"], lote["itens"][0]["id"], [8])
     assert r["folhas"] == [8] and r["total"] == 15 and r["plts"] == ["DEMO_4X4_Q70.PLT"]
     assert r["pdf"].endswith("_REPOSICAO_F08.pdf") and r["pasta"] != original["pasta"]
@@ -550,3 +550,69 @@ def test_reimprimir_folha_com_marca_de_reposicao(dados):
     assert L.carregar(lote["id"])["geracoes"][-1]["reposicao"] == "Pedido 510001: folha(s) 8"
     with pytest.raises(ValueError):
         L.reimprimir(lote["id"], lote["itens"][0]["id"], [16])
+
+
+def _molde(tam, formato, plt):
+    from grafizza import gabaritos
+    n = int(300 // (tam + 4))
+    return gabaritos.salvar({"id": f"m{tam}{formato[0]}", "nome": f"SRA3 {tam // 10}x{tam // 10} {formato}",
+                             "status": "validado", "pagina": {"largura_mm": 320, "altura_mm": 450},
+                             "origem": "superior_esquerdo", "formato": formato, "corte_mm": {"largura": tam},
+                             "plt": plt, "posicoes": gabaritos.grade(n, 2, 12 + tam / 2, 30, tam + 4, tam + 4)})
+
+
+def test_impressao_agrupada_por_tamanho_em_pastas(dados):
+    """Pedidos de tamanhos misturados saem em pastas numeradas na ordem 3x3 -> 4x4 -> 5x5, uma por PLT."""
+    from grafizza import lote as L
+    _molde(30, "redondo", "SRA3_3X3_R.PLT")
+    _molde(50, "quadrado", "SRA3_5X5_Q.PLT")
+    a = fazer_imagem(dados / "a.png")
+    itens = [item("A5", sku="X", variacao="5x5 cm Quadrado - 100 unidades"),
+             item("B3", sku="X", variacao="3x3 cm Redondo - 100 unidades"),
+             item("C4", sku="X", variacao="4x4 cm Quadrado - 100 unidades"),   # molde de exemplo (70)
+             item("D3", sku="X", variacao="3x3 cm Redondo - 200 unidades"),
+             item("E5", sku="X", variacao="5x5 cm Quadrado - 300 unidades")]
+    for it in itens:
+        confirmar_arte(it, a)
+    lote = L.criar(itens)
+    lote["completar_folha"] = True
+    L.salvar(lote)
+    r = L.gerar(lote["id"])
+    assert r["gerados"] == 5
+    assert [g["pasta"] for g in r["grupos"]] == ["1 - 3x3cm Redondo - SRA3_3X3_R.PLT",
+                                                 "2 - 4x4cm Quadrado - DEMO_4X4_Q70.PLT",
+                                                 "3 - 5x5cm Quadrado - SRA3_5X5_Q.PLT"]
+    assert [(l["grupo"], l["pedido"]) for l in r["linhas"]] == [(1, "B3"), (1, "D3"), (2, "C4"), (3, "A5"), (3, "E5")]
+    for g in r["grupos"]:
+        assert (Path(r["pasta"]) / g["pasta"]).is_dir()
+    assert sorted(p.parent.name[0] for p in Path(r["pasta"]).rglob("PED-*.pdf")) == ["1", "1", "2", "3", "3"]
+    assert (Path(r["pasta"]) / r["linhas"][0]["pdf"]).exists()          # caminho relativo usado pela tela
+
+
+def test_varias_planilhas_num_lote_sem_repetir_pedido(dados):
+    """Shopee + TikTok + Mercado Livre num lote só; o pedido que vem também pelo UpSeller entra uma vez."""
+    import openpyxl
+    from grafizza import importacao
+    from grafizza import lote as L
+    import test_importacao as ti
+    sh = ti._shopee(dados / "shopee.xlsx")
+    tk = ti._tiktok(dados / "tiktok.xlsx")
+    ml = ti._mercado_livre(dados / "ml.xlsx")
+    wb = openpyxl.Workbook()                                           # UpSeller com o mesmo pedido da Shopee
+    ws = wb.active
+    ws.append(["Nº de Pedido da Plataforma", "Plataformas", "Nome da Loja no UpSeller", "SKU", "Variação", "Qtd. do Produto"])
+    ws.append(["2612150BXN198N", "Shopee", "Shopee - Gui", "Indiv-Adesiv-Redond-3x3-100", "Redondo,100", "1"])
+    ws.append(["2612170TTK0001", "TikTok", "TikTok - Gui", "Indiv-Adesiv-Quad-4x4-100", "Quadrado,100", "1"])
+    up = dados / "upseller.xlsx"
+    wb.save(up)
+    entradas = []
+    for arq in (sh, tk, ml, up):
+        pv = importacao.previa(arq)
+        entradas.append({"caminho": arq, "mapeamento": pv["mapeamento"], "linha_cabecalho": pv["linha_cabecalho"],
+                         "nome_arquivo": arq.name, "canal": pv["canal"]})
+    lote = L.importar_varios(entradas, nome="Dia 17")
+    peds = [(i["pedido"], i["canal"]) for i in lote["itens"]]
+    assert peds == [("2612150BXN198N", "Shopee"), ("2612160CYZ777A", "Shopee"), ("577301234567890123", "TikTok Shop"),
+                    ("2000009876543210", "Mercado Livre"), ("2612170TTK0001", "TikTok (UpSeller)")]
+    assert lote["repetidos_ignorados"] == ["2612150BXN198N"]
+    assert lote["canais"] == ["Mercado Livre", "Shopee", "TikTok Shop", "UpSeller"]
