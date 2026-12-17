@@ -500,10 +500,13 @@ function pedirSenha(texto, criar) {
       ${criar ? `<p class="dica">É a primeira vez: <b>crie a senha</b> que vai confirmar as próximas exclusões. Ela fica guardada só neste computador.</p>` : ""}
       <label>${criar ? "Nova senha" : "Senha"} <input type="password" autocomplete="off" required></label>
       ${criar ? `<label>Repita a senha <input type="password" autocomplete="off" required></label>` : ""}
+      <label class="ver-senha"><input type="checkbox" data-ver> Mostrar a senha</label>
       <p class="erro-senha" hidden></p>
       <div class="linha"><button type="submit" class="perigo">Apagar</button><button type="button" data-cancelar>Cancelar</button></div></form>`;
     const fim = (v) => { fundo.remove(); ok(v); };
-    const campos = fundo.querySelectorAll("input");
+    const campos = fundo.querySelectorAll("input[type=password]");
+    campos.forEach((c) => c.addEventListener("input", () => (fundo.querySelector(".erro-senha").hidden = true)));
+    fundo.querySelector("[data-ver]").addEventListener("change", (e) => campos.forEach((c) => (c.type = e.target.checked ? "text" : "password")));
     fundo.querySelector("form").addEventListener("submit", (e) => {
       e.preventDefault();
       if (criar && campos[0].value !== campos[1].value) {
