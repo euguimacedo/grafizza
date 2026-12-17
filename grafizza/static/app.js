@@ -320,7 +320,7 @@ async function colarDaAreaDeTransferencia(id) {
       const tipo = ci.types.find((t) => t.startsWith("image/"));
       if (tipo) { const blob = await ci.getType(tipo); return enviarArte(id, new File([blob], nomeColado(id, tipo), { type: tipo })); }
     }
-    aviso("Não há imagem copiada. No chat da Shopee: botão direito na imagem → Copiar imagem.", true);
+    aviso("Não há imagem copiada. No chat do canal: botão direito na arte → Copiar imagem.", true);
   } catch (e) {
     aviso("O navegador não liberou colar pelo botão. Clique no pedido e aperte Ctrl+V.", true);
   }
