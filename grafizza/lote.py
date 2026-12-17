@@ -75,7 +75,8 @@ def importar_arquivo(caminho, mapeamento, linha_cabecalho=None, nome=None) -> di
     itens = extrair_itens(caminho, mapeamento, linha_cabecalho)
     if not itens:
         raise ValueError("Nenhum item encontrado no arquivo com o mapeamento escolhido.")
-    store.atualizar_config(mapeamento_colunas=mapeamento)
+    from .importacao import guardar_mapeamento
+    guardar_mapeamento(mapeamento)
     return criar(itens, nome=nome, origem=Path(caminho).name, mapeamento=mapeamento)
 
 

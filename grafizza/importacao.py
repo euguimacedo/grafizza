@@ -27,26 +27,50 @@ CAMPOS_CONFERENCIA = ("data_pedido", "cliente", "valor")
 OBRIGATORIOS = ("pedido", "quantidade")
 
 # Palavras-chave para sugerir o mapeamento quando ainda não há um salvo.
+# Nomes de coluna de cada canal (UpSeller, Shopee, TikTok Shop, Mercado Livre), do mais específico ao mais genérico.
 _PALAVRAS = {
-    "pedido": ["pedido da plataforma", "n do pedido", "no do pedido", "numero do pedido",
-               "order sn", "order id", "id do pedido", "pedido"],
-    "sku": ["sku"],
-    "variacao": ["variacao", "variation", "modelo"],
-    "quantidade": ["quantidade", "qtd", "qty", "quantity"],
+    "pedido": ["pedido da plataforma", "n o de venda", "no de venda", "n de venda", "numero de venda", "n do pedido", "no do pedido",
+               "numero do pedido", "order sn", "order id", "id do pedido", "pedido", "venda"],
+    "sku": ["numero de referencia sku", "sku da variacao", "seller sku", "sku do vendedor", "sku"],
+    "variacao": ["nome da variacao", "variacao", "variation", "modelo"],
+    "quantidade": ["quantidade", "qtd", "qty", "quantity", "unidades"],
     "ident": ["id do item", "item id", "identificacao do item", "id do produto", "item"],
-    "data_pedido": ["hora do pedido", "data do pedido", "data de criacao", "criado em", "order time", "data"],
-    "cliente": ["nome de usuario do comprador", "usuario do comprador", "nome de usuario", "usuario",
-                "nome do comprador", "comprador", "cliente", "buyer"],
-    "valor": ["valor do pedido", "total do pedido", "valor total do pedido", "order total"],
+    "data_pedido": ["hora do pedido", "data do pedido", "data da venda", "data de criacao", "hora de criacao",
+                    "created time", "criado em", "order time", "data"],
+    "cliente": ["nome de usuario do comprador", "usuario do comprador", "buyer username", "nome de usuario",
+                "usuario", "nome do comprador", "comprador", "cliente", "buyer"],
+    "valor": ["valor do pedido", "total do pedido", "valor total do pedido", "order amount", "order total",
+              "valor total", "total brl", "total"],
 }
 # Colunas que parecem certas pelo nome, mas não são (ex.: "Frete do Comprador" não é o cliente).
 _EXCLUIR = {
-    "quantidade": ["valor", "total", "mapead", "devolv", "estoque", "reembols", "cancel"],
+    "pedido": ["status", "estado", "data", "hora", "valor", "tipo", "motivo", "pacote", "anuncio", "hora"],
+    "quantidade": ["valor", "total", "mapead", "devolv", "estoque", "reembols", "cancel", "returned", "return",
+                   "produtos"],
+    "sku": ["principal", "armazem", "sku id", "id do sku", "id da sku"],
+    "variacao": ["id ", "id da", "id do"],
     "cliente": ["frete", "valor", "total", "endereco", "telefone", "cpf", "cep", "cidade", "estado", "email",
-                "nota", "observ", "mensagem", "comentario", "obs"],
-    "valor": ["produto", "frete", "desconto", "comissao", "lucro"],
-    "data_pedido": ["pagamento", "envio", "saida", "retirada", "prazo", "programado", "etiqueta"],
+                "nota", "observ", "mensagem", "message", "comentario", "obs", "documento", "note"],
+    "valor": ["produto", "frete", "desconto", "comissao", "lucro", "tarifa", "imposto", "envio", "shipping",
+              "unitario", "original", "acordado"],
+    "data_pedido": ["pagamento", "envio", "saida", "retirada", "prazo", "programado", "etiqueta", "entrega",
+                    "paid", "shipped", "delivered", "cancel"],
 }
+
+# Colunas típicas de cada canal, para dizer na tela de onde veio a planilha.
+_ASSINATURAS = {
+    "UpSeller": ["nome da loja no upseller", "pedido da plataforma", "status de armazem 3pl"],
+    "Shopee": ["numero de referencia sku", "nome de usuario comprador", "n de referencia do sku principal"],
+    "TikTok Shop": ["seller sku", "sku do vendedor", "order id", "buyer username", "created time"],
+    "Mercado Livre": ["n o de venda", "no de venda", "de anuncio", "titulo do anuncio", "receita por produtos brl"],
+}
+
+
+def detectar_canal(cabecalhos) -> str:
+    norm = [normalizar_texto(c) for c in cabecalhos]
+    pontos = {canal: sum(1 for a in sinais if any(a in n for n in norm)) for canal, sinais in _ASSINATURAS.items()}
+    canal, p = max(pontos.items(), key=lambda kv: kv[1])
+    return canal if p else ""
 
 
 def normalizar_texto(s: str) -> str:
@@ -111,11 +135,37 @@ def ler_linhas(caminho) -> list:
 
 
 def detectar_cabecalho(linhas) -> int:
-    """Índice (0-based) da primeira linha com pelo menos 2 células preenchidas."""
-    for i, l in enumerate(linhas[:50]):
-        if sum(1 for c in l if c) >= 2:
+    """Linha do cabeçalho (0-based): a primeira bem preenchida, pulando títulos e linhas de grupo
+    (o relatório do Mercado Livre começa com títulos e uma linha "Vendas | Comprador | ...")."""
+    amostra = linhas[:50]
+    cheias = [sum(1 for c in l if str(c).strip()) for l in amostra]
+    maior = max(cheias) if cheias else 0
+    for i, n in enumerate(cheias):
+        if n >= 2 and n >= 0.6 * maior:
             return i
     return 0
+
+
+def mapeamento_salvo_para(cabecalhos, cfg=None) -> dict:
+    """Escolhe, entre os mapeamentos já usados (UpSeller, Shopee...), o que serve para esta planilha:
+    todas as colunas dele existem aqui; havendo mais de um, o que usa mais colunas."""
+    cfg = store.carregar_config() if cfg is None else cfg
+    salvos = list(cfg.get("mapeamentos") or [])
+    if cfg.get("mapeamento_colunas"):                 # formato antigo (um só)
+        salvos.append(cfg["mapeamento_colunas"])
+    cab = set(cabecalhos)
+    servem = [m for m in salvos if m and all(col in cab for col in m.values())]
+    return servem[0] if servem else {}                # o mais recente que serve
+
+
+def guardar_mapeamento(mapeamento: dict):
+    """Lembra o mapeamento desta planilha sem apagar o das outras (guarda os 10 mais recentes)."""
+    cfg = store.carregar_config()
+    salvos = [m for m in (cfg.get("mapeamentos") or []) if set(m.values()) != set(mapeamento.values())]
+    if cfg.get("mapeamento_colunas") and set(cfg["mapeamento_colunas"].values()) != set(mapeamento.values()):
+        salvos.append(cfg["mapeamento_colunas"])
+    salvos.insert(0, dict(mapeamento))
+    store.atualizar_config(mapeamentos=salvos[:10], mapeamento_colunas=None)
 
 
 def sugerir_mapeamento(cabecalhos, salvo=None) -> dict:
@@ -148,6 +198,14 @@ def sugerir_mapeamento(cabecalhos, salvo=None) -> dict:
         if achou:
             mapa[campo] = achou
             usados.add(achou)
+    # SKU: vale o da variação (o que o cliente escolheu). O SKU principal do anúncio só entra
+    # se for a única coluna de SKU da planilha.
+    if "sku" not in mapa:
+        for c, n in zip(cabecalhos, norm):
+            if c and c not in usados and "sku" in n and "armazem" not in n and not any(x in n for x in ("sku id", "id do sku")):
+                mapa["sku"] = c
+                usados.add(c)
+                break
     return mapa
 
 
@@ -158,7 +216,7 @@ def previa(caminho, linha_cabecalho=None, n=20) -> dict:
     cab = [c or f"Coluna {i + 1}" for i, c in enumerate(cab)]
     cfg = store.carregar_config()
     amostra = [l + [""] * (len(cab) - len(l)) for l in linhas[idx + 1: idx + 1 + n]]
-    mapa = sugerir_mapeamento(cab, cfg.get("mapeamento_colunas"))
+    mapa = sugerir_mapeamento(cab, mapeamento_salvo_para(cab, cfg))
     mapa = ajustar_por_conteudo(cab, amostra, mapa)
     return {
         "linha_cabecalho": idx + 1,
@@ -166,7 +224,8 @@ def previa(caminho, linha_cabecalho=None, n=20) -> dict:
         "linhas": amostra,
         "total_linhas": max(0, len(linhas) - idx - 1),
         "mapeamento": mapa,
-        "mapeamento_salvo": bool(cfg.get("mapeamento_colunas")),
+        "mapeamento_salvo": bool(mapeamento_salvo_para(cab, cfg)),
+        "canal": detectar_canal(cab),
         "campos": CAMPOS,
     }
 
@@ -247,6 +306,9 @@ def extrair_itens(caminho, mapeamento: dict, linha_cabecalho=None, guardar_bruto
         if not any(l):
             continue
         pedido, sku = val(l, "pedido"), val(l, "sku")
+        # linhas que não são pedido: descrição dos campos (TikTok), totais, rodapés -> sem número na quantidade
+        if not re.search(r"\d", val(l, "quantidade")):
+            continue
         if not pedido:
             if sku and ultimo_pedido:  # linha de continuação do mesmo pedido
                 pedido = ultimo_pedido

@@ -33,11 +33,17 @@ function fraseProduto(i) {
   return partes.join(" · ") || "Produto não identificado";
 }
 /* Dados para conferir com o UpSeller: cliente · data/hora · valor (só na tela, não vão para o PDF) */
+const MESES = { janeiro: 1, fevereiro: 2, marco: 3, março: 3, abril: 4, maio: 5, junho: 6, julho: 7, agosto: 8, setembro: 9, outubro: 10, novembro: 11, dezembro: 12 };
 function fmtData(t) {
-  const m = String(t || "").match(/(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
-  if (m) return `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}`;
-  const d = String(t || "").match(/(\d{4})-(\d{2})-(\d{2})/);
-  return d ? `${d[3]}/${d[2]}/${d[1]}` : String(t || "");
+  // aceita 2026-12-15 02:47 (UpSeller/Shopee), 16/12/2026 09:15 (TikTok) e "16 de dezembro de 2026 10:20 hs." (Mercado Livre)
+  const txt = String(t || "").trim(), p2 = (n) => String(n).padStart(2, "0");
+  let m = txt.match(/(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/);
+  if (m) return `${m[3]}/${m[2]}/${m[1]}${m[4] ? ` ${m[4]}:${m[5]}` : ""}`;
+  m = txt.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\D+(\d{1,2}):(\d{2}))?/);
+  if (m) return `${p2(m[1])}/${p2(m[2])}/${m[3]}${m[4] ? ` ${p2(m[4])}:${m[5]}` : ""}`;
+  m = txt.toLowerCase().match(/(\d{1,2}) de ([a-zç]+) de (\d{4})(?:\D+(\d{1,2}):(\d{2}))?/);
+  if (m && MESES[m[2]]) return `${p2(m[1])}/${p2(MESES[m[2]])}/${m[3]}${m[4] ? ` ${p2(m[4])}:${m[5]}` : ""}`;
+  return txt;
 }
 function fmtValor(v) {
   let t = String(v ?? "").replace(/[^\d.,-]/g, "");
@@ -119,7 +125,7 @@ function renderPrevia() {
     `<option ${p.mapeamento[campo] === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>`;
   $("#previa-import").innerHTML = `
     <div class="resultado-import">
-      <h3>📄 ${esc(p.nome_arquivo)}</h3>
+      <h3>📄 ${esc(p.nome_arquivo)} ${p.canal ? `<span class="st info">planilha ${esc(p.canal)}</span>` : ""}</h3>
       <div id="leitura-import"></div>
       <div class="campos" style="margin-top:12px"><label>Nome do lote (opcional) <input type="text" id="nome-lote" placeholder="ex.: Shopee manhã"></label></div>
       <div class="linha" style="margin-top:14px"><button class="primario grande" id="btn-importar">Importar</button>

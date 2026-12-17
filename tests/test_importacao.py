@@ -117,3 +117,133 @@ def test_upseller_quantidade_mapeada_vazia_e_notas_do_comprador(dados):
     assert m["cliente"] == "Nome do Comprador"
     (it,) = importacao.interpretar_previa(arq, m)["itens"]
     assert it["unidades"] == 100
+
+
+def _shopee(caminho):
+    """Planilha no formato da exportação da Central do Vendedor da Shopee (Meus Pedidos -> Exportar)."""
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["ID do pedido", "Status do pedido", "Motivo do cancelamento", "Status da Devolução / Reembolso",
+               "Nome de usuário (comprador)", "Data de criação do pedido", "Hora do pagamento do pedido",
+               "Nº de referência do SKU principal", "Nome do Produto", "Número de referência SKU", "Nome da variação",
+               "Preço original", "Preço acordado", "Quantidade", "Returned quantity", "Subtotal do produto",
+               "Valor Total", "Nome do destinatário", "Telefone", "Cidade", "UF"])
+    ws.append(["2612150BXN198N", "Concluído", "", "", "cliente_exemplo", "2026-12-15 02:47", "2026-12-15 02:47",
+               "Indiv-Adesiv", "Adesivos Personalizados 3x3cm", "Indiv-Adesiv-Redond-3x3-100", "Redondo,100",
+               "15.9", "15.9", "1", "0", "15.9", "15.9", "", "", "", ""])
+    ws.append(["2612160CYZ777A", "A enviar", "", "", "outro_cliente", "2026-12-16 10:10", "2026-12-16 10:11",
+               "Indiv-Adesiv", "Adesivos Personalizados 5x5cm", "Indiv-Adesiv-Quad-5x5-500", "Quadrado,500",
+               "59.9", "59.9", "2", "0", "119.8", "119.8", "", "", "", ""])
+    wb.save(caminho)
+    return caminho
+
+
+def test_planilha_exportada_da_shopee(dados):
+    arq = _shopee(dados / "Order.all.20261216.xlsx")
+    pv = importacao.previa(arq)
+    m = pv["mapeamento"]
+    assert m["pedido"] == "ID do pedido" and m["quantidade"] == "Quantidade"
+    assert m["cliente"] == "Nome de usuário (comprador)" and m["data_pedido"] == "Data de criação do pedido"
+    assert m["valor"] == "Valor Total" and m["variacao"] == "Nome da variação"
+    r = importacao.interpretar_previa(arq, m)["itens"]
+    assert [(i["pedido"], i["tamanho_mm"], i["formato"], i["unidades"], i["regra_status"]) for i in r] == [
+        ("2612150BXN198N", 30, "redondo", 100, "catalogo"), ("2612160CYZ777A", 50, "quadrado", 1000, "catalogo")]
+
+
+def test_lembra_um_mapeamento_para_cada_planilha(dados):
+    """Depois de importar do UpSeller e da Shopee, cada planilha volta com o seu próprio mapeamento."""
+    from grafizza import lote as L
+    up = _xlsx(dados / "upseller.xlsx")
+    sh = _shopee(dados / "shopee.xlsx")
+    m_up = dict(importacao.previa(up)["mapeamento"], variacao="ID do Item")   # escolha diferente do automático
+    L.importar_arquivo(up, m_up)
+    L.importar_arquivo(sh, importacao.previa(sh)["mapeamento"])
+    assert importacao.previa(up)["mapeamento"]["variacao"] == "ID do Item"   # não foi apagado pela Shopee
+    assert importacao.previa(sh)["mapeamento"]["pedido"] == "ID do pedido"
+
+
+def _tiktok(caminho, ingles=True):
+    """Exportação do TikTok Shop: cabeçalho e, logo abaixo, uma linha que descreve cada campo."""
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    if ingles:
+        ws.append(["Order ID", "Order Status", "SKU ID", "Seller SKU", "Product Name", "Variation", "Quantity",
+                   "Sku Quantity of return", "SKU Unit Original Price", "Order Amount", "Created Time", "Paid Time",
+                   "Buyer Username", "Buyer Message", "Recipient", "Phone #"])
+        ws.append(["Platform unique order ID.", "Order status.", "Platform SKU ID.", "Seller SKU.", "Product name.",
+                   "Variation.", "Quantity of SKU.", "Returned quantity.", "Original price.", "Order amount.",
+                   "Created time.", "Paid time.", "Buyer username.", "Buyer message.", "Recipient.", "Phone."])
+    else:
+        ws.append(["ID do pedido", "Status do pedido", "ID do SKU", "SKU do vendedor", "Nome do produto", "Variação",
+                   "Quantidade", "Quantidade devolvida", "Preço original", "Valor do pedido", "Hora de criação",
+                   "Hora do pagamento", "Nome de usuário do comprador", "Mensagem do comprador", "Destinatário", "Telefone"])
+    ws.append(["577301234567890123", "Shipped", "1729384756", "Indiv-Adesiv-Redond-4x4-200", "Adesivo 4x4",
+               "Redondo, 200", "1", "0", "29.90", "29.90", "16/12/2026 09:15:00", "16/12/2026 09:16:00",
+               "cliente_tiktok", "faz caprichado", "", ""])
+    wb.save(caminho)
+    return caminho
+
+
+def _mercado_livre(caminho):
+    """Relatório de vendas do Mercado Livre: títulos, linha de grupos e depois o cabeçalho."""
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Vendas"])
+    ws.append(["Período: 01/12/2026 - 16/12/2026"])
+    ws.append([])
+    ws.append(["Vendas", None, None, None, "Anúncios", None, None, None, None, "Comprador"])
+    ws.append(["N.º de venda", "Data da venda", "Estado", "Unidades", "SKU", "# de anúncio", "Título do anúncio",
+               "Variação", "Receita por produtos (BRL)", "Comprador", "Total (BRL)"])
+    ws.append([2000009876543210, "16 de dezembro de 2026 10:20 hs.", "Entregue", 2, "Indiv-Adesiv-Quad-6x6-300",
+               "MLB1234567", "Adesivos personalizados", "Formato: Quadrado | Quantidade: 300", 89.8, "Cliente ML", 89.8])
+    wb.save(caminho)
+    return caminho
+
+
+def test_planilha_tiktok_shop_ingles_com_linha_de_descricao(dados):
+    arq = _tiktok(dados / "tiktok.xlsx")
+    pv = importacao.previa(arq)
+    m = pv["mapeamento"]
+    assert pv["canal"] == "TikTok Shop"
+    assert (m["pedido"], m["sku"], m["variacao"], m["quantidade"]) == ("Order ID", "Seller SKU", "Variation", "Quantity")
+    assert (m["cliente"], m["data_pedido"], m["valor"]) == ("Buyer Username", "Created Time", "Order Amount")
+    (it,) = importacao.interpretar_previa(arq, m)["itens"]       # a linha de descrição não vira pedido
+    assert (it["pedido"], it["tamanho_mm"], it["formato"], it["unidades"]) == ("577301234567890123", 40, "redondo", 200)
+
+
+def test_planilha_tiktok_shop_portugues(dados):
+    arq = _tiktok(dados / "tiktok_pt.xlsx", ingles=False)
+    pv = importacao.previa(arq)
+    m = pv["mapeamento"]
+    assert pv["canal"] == "TikTok Shop"
+    assert (m["pedido"], m["sku"], m["quantidade"], m["cliente"]) == ("ID do pedido", "SKU do vendedor", "Quantidade",
+                                                                      "Nome de usuário do comprador")
+    (it,) = importacao.interpretar_previa(arq, m)["itens"]
+    assert it["unidades"] == 200 and it["tamanho_mm"] == 40
+
+
+def test_planilha_mercado_livre(dados):
+    arq = _mercado_livre(dados / "Vendas_BR.xlsx")
+    pv = importacao.previa(arq)
+    m = pv["mapeamento"]
+    assert pv["linha_cabecalho"] == 5 and pv["canal"] == "Mercado Livre"
+    assert (m["pedido"], m["quantidade"], m["sku"], m["variacao"]) == ("N.º de venda", "Unidades", "SKU", "Variação")
+    assert (m["cliente"], m["data_pedido"], m["valor"]) == ("Comprador", "Data da venda", "Total (BRL)")
+    (it,) = importacao.interpretar_previa(arq, m)["itens"]
+    assert (it["pedido"], it["kits"], it["tamanho_mm"], it["formato"], it["unidades"]) == \
+        ("2000009876543210", 2, 60, "quadrado", 600)
+
+
+def test_canais_reconhecidos(dados):
+    assert importacao.previa(_xlsx(dados / "u.xlsx"))["canal"] == "UpSeller"  # tem "Nº de Pedido da Plataforma"
+    assert importacao.previa(_shopee(dados / "s.xlsx"))["canal"] == "Shopee"
+
+
+def test_sku_da_variacao_e_nunca_o_principal(dados):
+    """Com as duas colunas, vale o SKU da variação; o principal só entra se for o único."""
+    m = importacao.sugerir_mapeamento(["ID do pedido", "Nº de referência do SKU principal", "Número de referência SKU", "Quantidade"])
+    assert m["sku"] == "Número de referência SKU"
+    m = importacao.sugerir_mapeamento(["ID do pedido", "Nº de referência do SKU principal", "Quantidade"])
+    assert m["sku"] == "Nº de referência do SKU principal"
+    m = importacao.sugerir_mapeamento(["Order ID", "SKU ID", "Seller SKU", "Quantity"])
+    assert m["sku"] == "Seller SKU"
