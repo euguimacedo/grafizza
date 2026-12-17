@@ -218,14 +218,14 @@ def _limpar(txt) -> str:
 
 def nome_pdf(it, plano, usados: set) -> str:
     chave = it.get("sku") or it.get("ident") or f"item{it.get('linha', '')}"
-    g0 = plano["folhas"][0]
     gabs = []
     for f in plano["folhas"]:
         if f["gabarito_id"] not in gabs:
             gabs.append(f["gabarito_id"])
-    base = f"PED-{_limpar(it['pedido'])}_{_limpar(chave)}_{_limpar(g0['gabarito_id'])}"
+    # a pasta já diz o molde e o PLT; o nome do PDF fica só com pedido e SKU
+    base = f"PED-{_limpar(it['pedido'])}_{_limpar(chave)}"
     if len(gabs) > 1:
-        base += f"+{len(gabs) - 1}parcial"
+        base += f"_+{len(gabs) - 1}parcial"
     nome, k = base + ".pdf", 2
     while nome.lower() in usados:
         nome = f"{base}_{k}.pdf"
@@ -377,7 +377,7 @@ def gerar_em_segundo_plano(lote_id, item_ids=None) -> str:
 
 CAB_LISTA = [("gabarito", "Gabarito"), ("plt", "PLT a selecionar no U Disk"), ("pdf", "PDF"),
              ("paginas", "Páginas do PDF"), ("folhas_neste_plt", "Folhas neste PLT"), ("pedido", "Pedido"),
-             ("sku", "SKU"), ("item", "Item"), ("qtd_pedida", "Qtd. pedida"), ("qtd_impressa", "Qtd. impressa"),
+             ("sku", "SKU"), ("canal", "Canal"), ("item", "Item"), ("qtd_pedida", "Qtd. pedida"), ("qtd_impressa", "Qtd. impressa"),
              ("extras", "Brinde (a mais)"), ("folhas_total", "Folhas (total do PDF)"),
              ("status_gabarito", "Status do gabarito")]
 
@@ -423,32 +423,42 @@ def _lista_xlsx(caminho, linhas, lote):
 def _lista_pdf(caminho, linhas, lote, ignorados):
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4, landscape
-    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
     est = getSampleStyleSheet()
+    cel = ParagraphStyle("cel", parent=est["Normal"], fontName="Helvetica", fontSize=8, leading=10, wordWrap="CJK")
+    cab = ParagraphStyle("cab", parent=cel, fontName="Helvetica-Bold")
+    num = ParagraphStyle("num", parent=cel, alignment=2)          # números alinhados à direita
+    txt = ParagraphStyle("txt", parent=cel, wordWrap=None)       # quebra só entre palavras
+    titulo = f"Lista de produção — {lote['nome']}"
     doc = SimpleDocTemplate(str(caminho), pagesize=landscape(A4), leftMargin=24, rightMargin=24,
-                            topMargin=24, bottomMargin=24)
-    el = [Paragraph(f"Lista de produção — {lote['nome']}", est["Title"]),
-          Paragraph("Imprimir a 100% (tamanho real) com as configurações do gabarito validado. "
-                    "Na CamPro, selecionar no U Disk o PLT indicado para cada grupo.", est["Normal"])]
+                            topMargin=24, bottomMargin=24, title=titulo, author="Grafizza — Produção de Adesivos")
+    el = [Paragraph(titulo, est["Title"]),
+          Paragraph("Imprimir a 100% (tamanho real) com as configurações do molde validado. Imprima e corte uma pasta "
+                    "de cada vez, na ordem: na CamPro, selecione no U Disk o PLT indicado em cada grupo.", est["Normal"])]
     grupos = {}
     for l in linhas:
         grupos.setdefault(l.get("grupo"), []).append(l)
+    larguras = [225, 38, 40, 112, 150, 82, 48, 50, 45]          # soma 790 pt (A4 deitado, margens de 24 pt)
     for _, ls in grupos.items():
         tot = sum(x["folhas_neste_plt"] for x in ls)
         plt, pasta_g = ls[0]["plt"], ls[0].get("pasta_grupo", "")
         el += [Spacer(1, 10), Paragraph(f"<b>{ls[0].get('grupo', '')}. Pasta:</b> {pasta_g} &nbsp; | &nbsp; "
                                         f"<b>PLT:</b> {plt} &nbsp; | &nbsp; {tot} folha(s)", est["Heading3"])]
-        dados = [["PDF", "Págs.", "Folhas", "Pedido", "SKU", "Pedida", "Impressa", "Brinde"]]
+        dados = [[Paragraph(t, cab if i < 6 else ParagraphStyle("cn", parent=cab, alignment=2))
+                  for i, t in enumerate(["PDF", "Págs.", "Folhas", "Pedido", "SKU", "Canal", "Pedida", "Impressa", "Brinde"])]]
         for l in ls:
             pdf_txt = l["pdf"].split("/")[-1] + (" *" if l["varios_plts"] else "")
-            dados.append([pdf_txt, l["paginas"], l["folhas_neste_plt"], l["pedido"], l["sku"],
-                          pdfgen.fmt_int(l["qtd_pedida"]), pdfgen.fmt_int(l["qtd_impressa"]), l["extras"]])
-        t = Table(dados, repeatRows=1, colWidths=[290, 45, 45, 110, 100, 55, 55, 45])
-        t.setStyle(TableStyle([("FONT", (0, 0), (-1, 0), "Helvetica-Bold", 8),
-                               ("FONT", (0, 1), (-1, -1), "Helvetica", 8),
-                               ("GRID", (0, 0), (-1, -1), 0.3, colors.grey),
-                               ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#FFE08A"))]))
+            dados.append([Paragraph(pdf_txt, cel), Paragraph(str(l["paginas"]), cel), Paragraph(str(l["folhas_neste_plt"]), cel),
+                          Paragraph(str(l["pedido"]), cel), Paragraph(str(l["sku"] or ""), cel),
+                          Paragraph(str(l.get("canal") or ""), txt),
+                          Paragraph(pdfgen.fmt_int(l["qtd_pedida"]), num), Paragraph(pdfgen.fmt_int(l["qtd_impressa"]), num),
+                          Paragraph(pdfgen.fmt_int(l["extras"]), num)])
+        t = Table(dados, repeatRows=1, colWidths=larguras)
+        t.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.3, colors.grey),
+                               ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#CFFAF5")),
+                               ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                               ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]))
         el.append(t)
     if any(l["varios_plts"] for l in linhas):
         el += [Spacer(1, 6), Paragraph("* PDF com páginas em mais de um PLT: siga a coluna Págs. de cada grupo.",

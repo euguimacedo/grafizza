@@ -107,8 +107,8 @@ def test_pedido_com_dois_itens_cada_um_com_sua_arte(dados):
     r = L.gerar(lote["id"])
     assert r["gerados"] == 2
     pdfs = {p.name: p for p in Path(r["pasta"]).rglob("PED-*.pdf")}
-    pa = next(p for n, p in pdfs.items() if "_ADV40Q_" in n)
-    pb = next(p for n, p in pdfs.items() if "_ADV40Q100_" in n)
+    pa = next(p for n, p in pdfs.items() if n.endswith("_ADV40Q.pdf"))
+    pb = next(p for n, p in pdfs.items() if n.endswith("_ADV40Q100.pdf"))
     ia, ib = imagens_xobject(pa), imagens_xobject(pb)
     assert len(ia) == 1 and len(ib) == 1
     assert filtro(ia[0]) == ["/FlateDecode"]      # PNG
