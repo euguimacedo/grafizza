@@ -171,9 +171,12 @@
     <div class="modal-topo"><h3 id="modal-titulo"></h3><button id="modal-fechar" class="icone-btn">✕</button></div>
     <div class="modal-corpo">
       <div class="editor">
-        <h4>Adesivo</h4>
+        <h4>Adesivo <span class="info info-esq" tabindex="0">i<span class="info-texto"><b>Este lado muda o PDF.</b>
+          Arrastar a arte, usar a rodinha sobre o adesivo, mexer em "Tamanho da arte", "Posição", "Fundo" ou
+          "Cor do fundo" altera a arte impressa, mas <b>só depois de clicar em "Salvar e atualizar a folha"</b>.
+          Se fechar a janela sem salvar, nada muda e vale o encaixe automático.</span></span></h4>
         <canvas id="cv-adesivo" width="300" height="300"></canvas>
-        <p class="dica">O Grafizza já encaixa sozinho: texto e desenho ficam dentro do corte e a sangria fica com a cor de fundo. Se quiser, arraste a arte ou use a rodinha do mouse. A linha tracejada mostra onde a plotter corta.</p>
+        <p class="dica">O Grafizza já encaixa sozinho: texto e desenho ficam dentro do corte e a sangria fica com a cor de fundo. A linha tracejada mostra onde a plotter corta.</p>
         <div class="grade2">
           <label>Fundo
             <select id="aj-modo"><option value="auto">Automático: tudo dentro do corte (padrão)</option><option value="preparada">Arte cobre até a sangria</option><option value="cor">Arte no corte + sangria de cor lisa</option></select></label>
@@ -191,13 +194,15 @@
         <div class="linha"><button id="btn-salvar-ajuste" class="primario">Salvar e atualizar a folha</button></div>
       </div>
       <div class="folha">
-        <h4>Folha inteira <span id="folha-info"></span></h4>
+        <h4>Folha inteira <span class="info" tabindex="0">i<span class="info-texto"><b>Este lado é só para visualizar.</b>
+          Ampliar com a rodinha, arrastar, dar duplo clique ou usar os botões de zoom <b>não muda nada</b> no PDF.</span></span>
+          <span id="folha-info"></span></h4>
         <div class="linha"><button id="pg-ant">◀</button><span id="pg-num"></span><button id="pg-prox">▶</button>
           <span class="corte-info" id="folha-plt"></span></div>
         <div class="linha zoom-ctrl" id="zoom-ctrl">
           <button id="zoom-menos" title="Diminuir">−</button><span id="zoom-nivel">100%</span><button id="zoom-mais" title="Aumentar">+</button>
           <button id="zoom-ajustar">Ajustar à tela</button><button id="zoom-legenda">🔍 Ver legenda</button>
-          <small>Só para visualizar: ampliar ou mover aqui <b>não muda nada</b> no PDF. Use a rodinha do mouse e arraste.</small></div>
+          <small>Rodinha do mouse amplia, arrastar move.</small></div>
         <div class="folha-img" id="folha-vista"><div id="folha-palco"><img id="img-folha" alt="prévia da folha" draggable="false"></div>
           <div id="folha-vazia" hidden></div></div>
       </div>

@@ -211,3 +211,13 @@ small { color: var(--suave); }
 #folha-vista #folha-vazia { position: absolute; inset: 0; overflow: auto; }
 .zoom-ctrl button { padding: 4px 10px; } #zoom-nivel { min-width: 52px; text-align: center; font-weight: 800; }
 .zoom-ctrl small { color: var(--suave); }
+
+/* ícone de informação (i) com explicação ao passar o mouse ou clicar */
+.info { position: relative; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--turq); color: var(--tinta); font: italic 800 12px/1 Georgia, serif; cursor: help; margin-left: 6px; vertical-align: 2px; }
+.info .info-texto { display: none; position: absolute; left: 50%; top: calc(100% + 8px); transform: translateX(-50%); z-index: 50;
+  width: 300px; background: var(--tinta); color: #fff; font: 500 13px/1.45 "Nunito", sans-serif; font-style: normal;
+  padding: 10px 12px; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.25); text-align: left; }
+.info .info-texto b { color: var(--turq); }
+.info:hover .info-texto, .info:focus .info-texto { display: block; }
+.info.info-esq .info-texto { left: -8px; transform: none; }
