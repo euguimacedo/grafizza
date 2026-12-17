@@ -109,7 +109,7 @@ function atualizarPassos() {
     conferir: !!l && it.length > 0 && it.every((i) => i.pronto),
     gerar: !!l && (l.geracoes || []).length > 0,
   };
-  $$("nav button").forEach((b) => b.classList.toggle("feito", !!feito[b.dataset.aba] && !b.classList.contains("ativo")));
+  $$("nav button").forEach((b) => b.classList.toggle("feito", !!feito[b.dataset.aba]));
 }
 function setLote(l) {
   S.lote = l;

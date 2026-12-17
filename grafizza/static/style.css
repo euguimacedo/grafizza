@@ -23,6 +23,7 @@ nav button i { font-style: normal; width: 28px; height: 28px; border-radius: 50%
 nav button:hover { background: var(--fundo); }
 nav button.ativo { color: var(--tinta); } nav button.ativo i { background: var(--turq); color: var(--tinta); box-shadow: 0 0 0 4px var(--turq-claro); }
 nav button.feito i { background: var(--tinta); color: var(--turq); } nav button.feito i::before { content: "✓"; } nav button.feito i { font-size: 0; } nav button.feito i::before { font-size: 14px; }
+nav button.ativo.feito i { background: var(--turq); color: var(--tinta); }
 nav .trilho { width: 28px; height: 2px; background: var(--linha); border-radius: 2px; }
 .direita { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
 #lote-atual { font-size: 13px; color: var(--suave); } #lote-atual b { color: var(--tinta); }
