@@ -26,6 +26,7 @@
       <div id="menu-lista" hidden>
         <button data-aba="gabaritos">Moldes de folha (gabaritos)</button>
         <button data-aba="skus">Catálogo de produtos</button>
+        <button data-aba="registro">Registro de produção</button>
         <hr>
         <button id="btn-atualizar">Verificar atualização</button>
         <small id="versao"></small>
@@ -134,6 +135,22 @@
 </section>
 
 <!-- CATÁLOGO ---------------------------------------------------------------->
+<section id="aba-registro" class="aba">
+  <div class="titulo-etapa"><div><h1>Registro de produção</h1>
+    <p>Tudo o que foi gerado, reimpresso ou apagado, dia a dia. O registro não pode ser apagado pelo programa.</p></div></div>
+  <div class="cartao">
+    <div class="campos">
+      <label>De <input type="date" id="reg-de"></label>
+      <label>Até <input type="date" id="reg-ate"></label>
+      <label>&nbsp;<span class="linha"><button class="mini" data-periodo="0">Hoje</button><button class="mini" data-periodo="6">7 dias</button><button class="mini" data-periodo="29">30 dias</button></span></label>
+    </div>
+    <div id="reg-totais" class="numeros"></div>
+    <p class="dica">Folhas = folhas SRA3 dos PDFs gerados e reimpressos. O programa sabe o que foi <b>gerado</b>; se foi mesmo impresso, só conferindo na Konica.</p>
+  </div>
+  <div class="cartao"><h3>Por dia</h3><div id="reg-dias"></div></div>
+  <div class="cartao"><h3>Tudo o que aconteceu</h3><div id="reg-eventos"></div></div>
+</section>
+
 <section id="aba-skus" class="aba">
   <div class="titulo-etapa"><div><h1>Catálogo de produtos</h1>
     <p>Tamanhos e quantidades que você vende. Pedidos dentro do catálogo são entendidos sozinhos.</p></div></div>

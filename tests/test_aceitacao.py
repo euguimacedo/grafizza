@@ -217,6 +217,8 @@ def test_regerar_preserva_resultados_anteriores(dados):
     lote = L.criar([it])
     r1, r2 = L.gerar(lote["id"]), L.gerar(lote["id"])
     assert r1["pasta"] != r2["pasta"]
+    r2_folhas = L.registro.folhas_da_geracao(r2)
+    assert r2_folhas >= 1
     assert Path(r1["pasta"], "lista_producao.xlsx").exists() and Path(r2["pasta"], "lista_producao.xlsx").exists()
     assert len(L.carregar(lote["id"])["geracoes"]) == 2
 
@@ -230,6 +232,17 @@ def test_regerar_preserva_resultados_anteriores(dados):
     L.apagar_geracao(lote["id"], r1["pasta"], "teste123")
     assert not Path(r1["pasta"]).exists() and Path(r2["pasta"]).exists()
     assert [g["pasta"] for g in L.carregar(lote["id"])["geracoes"]] == [r2["pasta"]]
+
+    # o registro de produção guarda as gerações e a que foi apagada, com a quantidade de folhas
+    from grafizza import registro
+    L.reimprimir(lote["id"], it["id"], [1])
+    L.preencher_registro_antigo()  # já existe: não duplica
+    tipos = [e["tipo"] for e in registro.eventos()]
+    assert tipos == ["geracao", "geracao", "geracao_apagada", "reposicao"]
+    t = registro.resumo()["total"]
+    assert t["geracoes"] == 2 and t["folhas_geradas"] == 2 * r2_folhas
+    assert t["apagadas"] == 1 and t["folhas_apagadas"] == r2_folhas
+    assert t["reimpressoes"] == 1 and t["folhas_reimpressas"] == 1 and t["folhas"] == 2 * r2_folhas + 1
 
 
 # 7 -------------------------------------------------------------------------
@@ -722,3 +735,16 @@ def test_plt_formato_camerapro_cameracut(dados):
     cc = "IN FSIZE17440,12240 CMD:32,18000,12800,280,280;CMD:18,1;CMD:103,0;CMD:35,2,1,0;TB26,17440,12240 " + corpo
     res = plt.conferir(cc, g, "3x3cm_Red_Gabarito.plt")
     assert res["ok"], res["itens"]
+
+
+def test_registro_inclui_geracoes_antigas(dados):
+    from grafizza import lote as L, registro
+    it = item("710002", kits=7)
+    confirmar_arte(it, fazer_imagem(dados / "a.png"))
+    lote = L.criar([it])
+    r = L.gerar(lote["id"])
+    registro._arquivo().unlink()  # como se a geração fosse de antes do registro existir
+    L.preencher_registro_antigo()
+    evs = registro.eventos()
+    assert [e["tipo"] for e in evs] == ["geracao"] and evs[0]["folhas"] == registro.folhas_da_geracao(r) >= 1
+    assert evs[0]["pedidos"] == ["710002"]

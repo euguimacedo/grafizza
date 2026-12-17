@@ -8,7 +8,7 @@ from pathlib import Path
 
 from flask import Flask, jsonify, request, send_file, abort, Response
 
-from . import NOME_APP, __version__, artes, config, importacao, paginacao, pdfgen, skus, store
+from . import NOME_APP, __version__, artes, config, importacao, paginacao, pdfgen, registro, skus, store
 from . import gabaritos as gab
 from . import lote as L
 
@@ -355,6 +355,12 @@ def tarefa(tid):
     if not t:
         abort(404)
     return jsonify(t)
+
+
+@app.get("/api/registro")
+def registro_get():
+    L.preencher_registro_antigo()
+    return jsonify(registro.resumo(request.args.get("de") or None, request.args.get("ate") or None))
 
 
 @app.get("/api/senha-apagar")

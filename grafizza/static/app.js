@@ -74,6 +74,7 @@ function abrirAba(nome) {
   if (nome === "gerar") renderGerar();
   if (nome === "gabaritos") carregarGabaritos();
   if (nome === "skus") carregarSkus();
+  if (nome === "registro") carregarRegistro();
   if (nome === "importar") carregarLotes();
 }
 $$("nav button, #menu-lista button[data-aba]").forEach((b) => b.addEventListener("click", () => {
@@ -1061,3 +1062,39 @@ $("#btn-atualizar").addEventListener("click", async () => {
   abrirAba("importar");
   mostrarVersao();
 })();
+
+/* Registro de produção: quantidades por dia e tudo o que aconteceu (para conferir o trabalho do dia) */
+const diaISO = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+function periodoRegistro(dias) {
+  const hoje = new Date(), ini = new Date(); ini.setDate(hoje.getDate() - dias);
+  $("#reg-de").value = diaISO(ini); $("#reg-ate").value = diaISO(hoje);
+  carregarRegistro();
+}
+$$("[data-periodo]").forEach((b) => b.addEventListener("click", () => periodoRegistro(+b.dataset.periodo)));
+["#reg-de", "#reg-ate"].forEach((s) => $(s).addEventListener("change", carregarRegistro));
+async function carregarRegistro() {
+  if (!$("#reg-de").value) { const i = new Date(); i.setDate(i.getDate() - 6); $("#reg-de").value = diaISO(i); $("#reg-ate").value = diaISO(new Date()); }
+  const r = await tenta(() => api(`/api/registro?de=${$("#reg-de").value}&ate=${$("#reg-ate").value}`));
+  if (!r) return;
+  const t = r.total, n = (x) => Number(x || 0).toLocaleString("pt-BR");
+  const dataBR = (iso) => iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4);
+  $("#reg-totais").innerHTML = `
+    <div class="numero"><b>${n(t.folhas)}</b><span>folhas SRA3 no total</span></div>
+    <div class="numero"><b>${n(t.folhas_geradas)}</b><span>folhas geradas · ${plural(t.geracoes, "vez", "vezes")}</span></div>
+    <div class="numero ${t.folhas_reimpressas ? "alerta" : ""}"><b>${n(t.folhas_reimpressas)}</b><span>folhas reimpressas · ${plural(t.reimpressoes, "vez", "vezes")}</span></div>
+    <div class="numero ${t.apagadas ? "alerta" : ""}"><b>${n(t.apagadas)}</b><span>${t.apagadas === 1 ? "geração apagada" : "gerações apagadas"} · ${n(t.folhas_apagadas)} folhas</span></div>
+    <div class="numero"><b>${n(t.adesivos)}</b><span>adesivos gerados</span></div>`;
+  $("#reg-dias").innerHTML = r.dias.length ? `<table class="tabela"><thead><tr><th>Dia</th><th>Gerações</th><th>Folhas geradas</th><th>Reimpressões</th><th>Folhas reimpressas</th><th>Apagadas</th><th>Total de folhas</th><th>Adesivos</th></tr></thead><tbody>
+    ${r.dias.map((d) => `<tr><td>${dataBR(d.dia)}</td><td>${d.geracoes}</td><td>${n(d.folhas_geradas)}</td><td>${d.reimpressoes}</td><td>${n(d.folhas_reimpressas)}</td><td>${d.apagadas ? `<b class="txt-alerta">${d.apagadas}</b>` : 0}</td><td><b>${n(d.folhas)}</b></td><td>${n(d.adesivos)}</td></tr>`).join("")}</tbody></table>`
+    : `<p class="dica">Nada registrado nesse período.</p>`;
+  const hora = (iso) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const desc = (e) => {
+    if (e.tipo === "geracao") return `🖨 <b>Gerou ${plural(e.pdfs, "PDF", "PDFs")}</b> · ${plural(e.folhas, "folha", "folhas")} · ${n(e.adesivos)} adesivos · ${esc(e.lote)}<br><small>Pedidos: ${esc((e.pedidos || []).join(", "))}</small>`;
+    if (e.tipo === "reposicao") return `🔁 <b>Reimprimiu ${plural(e.folhas, "folha", "folhas")}</b> · pedido ${esc(e.pedido)} · folha(s) ${esc((e.numeros_folhas || []).join(", "))} de ${e.total_folhas} · ${esc(e.lote)}`;
+    if (e.tipo === "geracao_apagada") return `🗑 <b class="txt-alerta">Apagou uma geração</b> · ${plural(e.folhas || 0, "folha", "folhas")} · gerada em ${esc(e.gerada_em ? hora(e.gerada_em) : "?")} · ${esc(e.lote)}${e.reposicao ? `<br><small>${esc(e.reposicao)}</small>` : ""}`;
+    if (e.tipo === "lote_excluido") return `🗑 <b class="txt-alerta">Excluiu o lote</b> ${esc(e.lote)} · ${plural(e.pedidos, "pedido", "pedidos")} · tinha ${plural(e.geracoes, "geração", "gerações")}`;
+    return esc(e.tipo);
+  };
+  $("#reg-eventos").innerHTML = r.eventos.length ? `<ul class="lista-simples">${r.eventos.map((e) => `<li><div style="flex:0 0 110px"><b>${hora(e.data)}</b></div><div style="flex:1">${desc(e)}</div></li>`).join("")}</ul>`
+    : `<p class="dica">Nada registrado nesse período.</p>`;
+}

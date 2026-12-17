@@ -231,3 +231,13 @@ button.perigo:hover { background: #fdecea; }
 #historico li button + button { margin-left: 6px; }
 .senha-caixa .erro-senha { color: #b42318; margin: 0 0 8px; }
 .senha-caixa label.ver-senha { display: flex; align-items: center; gap: 8px; margin: -4px 0 12px; font-size: 14px; cursor: pointer; } .senha-caixa label.ver-senha input { width: auto; }
+
+#reg-totais { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 14px 0 6px; }
+#reg-totais .numero { border: 1px solid var(--linha); border-radius: 12px; padding: 12px 14px; }
+#reg-totais .numero b { display: block; font-size: 28px; }
+#reg-totais .numero span { color: var(--suave); font-size: 13.5px; }
+#reg-totais .numero.alerta { border-color: #f3c3bd; background: #fdf3f2; }
+.txt-alerta { color: #b42318; }
+#reg-dias table { width: 100%; border-collapse: collapse; }
+#reg-dias th, #reg-dias td { padding: 8px 10px; border-bottom: 1px solid var(--linha); text-align: right; }
+#reg-dias th:first-child, #reg-dias td:first-child { text-align: left; }

@@ -12,7 +12,7 @@ from pathlib import Path
 
 from . import artes, config, store
 from . import gabaritos as gab
-from . import paginacao, pdfgen, skus
+from . import paginacao, pdfgen, registro, skus
 from .importacao import extrair_itens
 
 
@@ -65,7 +65,11 @@ def salvar(lote):
 
 
 def excluir(lid):
+    l = carregar(lid)
     _arq(lid).unlink(missing_ok=True)
+    if l:
+        registro.registrar("lote_excluido", lote=l["nome"], lote_id=lid, pedidos=len(l.get("itens", [])),
+                           geracoes=len(l.get("geracoes", [])))
 
 
 def completar_padrao() -> bool:
@@ -340,8 +344,13 @@ def gerar(lote_id, item_ids=None, progresso=None) -> dict:
     }
     store.gravar_json(pasta / "resumo.json", resultado)
     lote = carregar(lote_id)  # recarrega (pode ter mudado durante a geração)
-    lote.setdefault("geracoes", []).append({k: resultado[k] for k in ("pasta", "data", "gerados")})
+    folhas = registro.folhas_da_geracao(resultado)
+    lote.setdefault("geracoes", []).append({**{k: resultado[k] for k in ("pasta", "data", "gerados")}, "folhas": folhas})
     salvar(lote)
+    pedidos = sorted({l["pedido"] for l in linhas})
+    registro.registrar("geracao", lote=lote["nome"], lote_id=lote["id"], pasta=resultado["pasta"],
+                       pdfs=resultado["gerados"], pedidos=pedidos, folhas=folhas,
+                       adesivos=registro.adesivos_da_geracao(resultado))
     return resultado
 
 
@@ -375,8 +384,11 @@ def reimprimir(lote_id, item_id, folhas) -> dict:
     store.gravar_json(pasta / "resumo.json", res)
     lote = carregar(lote_id)
     lote.setdefault("geracoes", []).append({"pasta": str(pasta), "data": res["data"], "gerados": 1,
+                                             "folhas": len(folhas),
                                              "reposicao": f"Pedido {it['pedido']}: folha(s) {', '.join(map(str, folhas))}"})
     salvar(lote)
+    registro.registrar("reposicao", lote=lote["nome"], lote_id=lote["id"], pasta=str(pasta), pedido=it["pedido"],
+                       sku=it.get("sku", ""), folhas=len(folhas), numeros_folhas=folhas, total_folhas=total)
     return res
 
 
@@ -539,8 +551,38 @@ def apagar_geracao(lote_id, pasta, senha) -> dict:
         raise ValueError("Pasta fora da pasta de saída: não apago.") from None
     if alvo == raiz or len(alvo.relative_to(raiz).parts) < 2:
         raise ValueError("Pasta inesperada: não apago.")
+    g = ger[0]
+    folhas = g.get("folhas")
+    if folhas is None:  # geração antiga: conta pelo resumo.json da pasta
+        r = store.ler_json(alvo / "resumo.json", {}) or {}
+        folhas = len(r["folhas"]) if isinstance(r.get("folhas"), list) else registro.folhas_da_geracao(r)
     if alvo.exists():
         shutil.rmtree(alvo)
+    registro.registrar("geracao_apagada", lote=lote["nome"], lote_id=lote["id"], pasta=pasta,
+                       gerada_em=g.get("data"), folhas=folhas, pdfs=g.get("gerados"),
+                       reposicao=g.get("reposicao") or "")
     lote["geracoes"] = [g for g in lote["geracoes"] if g.get("pasta") != pasta]
     salvar(lote)
     return lote
+
+
+def preencher_registro_antigo():
+    """Primeira vez que o registro é aberto: inclui as gerações feitas antes de ele existir."""
+    if registro.existe():
+        return
+    antigos = []
+    for p in config.sub("lotes").glob("*.json"):
+        l = store.ler_json(p) or {}
+        for g in l.get("geracoes", []):
+            r = store.ler_json(Path(g["pasta"]) / "resumo.json", {}) or {}
+            if g.get("reposicao"):
+                n = len(r["folhas"]) if isinstance(r.get("folhas"), list) else int(g.get("folhas") or 0)
+                antigos.append({"data": g["data"], "tipo": "reposicao", "lote": l["nome"], "lote_id": l["id"],
+                                "pasta": g["pasta"], "pedido": r.get("pedido", ""), "folhas": n,
+                                "numeros_folhas": r.get("folhas") or [], "total_folhas": r.get("total")})
+            else:
+                antigos.append({"data": g["data"], "tipo": "geracao", "lote": l["nome"], "lote_id": l["id"],
+                                "pasta": g["pasta"], "pdfs": g.get("gerados"),
+                                "pedidos": sorted({x["pedido"] for x in r.get("linhas", [])}),
+                                "folhas": registro.folhas_da_geracao(r), "adesivos": registro.adesivos_da_geracao(r)})
+    registro.gravar_inicial(sorted(antigos, key=lambda e: e["data"]))
