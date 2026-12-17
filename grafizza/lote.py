@@ -571,6 +571,14 @@ def senha_confere(senha) -> bool:
     return bool(ref) and hmac.compare_digest(_resumo(senha, ref["sal"]), ref["hash"])
 
 
+def _dentro(alvo, raiz) -> bool:
+    try:
+        alvo.relative_to(raiz)
+        return True
+    except ValueError:
+        return False
+
+
 def apagar_geracao(lote_id, pasta, senha) -> dict:
     """Apaga uma geração anterior: tira do histórico e apaga a pasta dos PDFs (só dentro da pasta de saída)."""
     if not senha_definida():
@@ -584,12 +592,9 @@ def apagar_geracao(lote_id, pasta, senha) -> dict:
     if not ger:
         raise ValueError("Essa geração não está neste lote.")
     alvo = Path(pasta).resolve()
-    raiz = config.pasta_saida().resolve()
-    try:
-        alvo.relative_to(raiz)
-    except ValueError:
-        raise ValueError("Pasta fora da pasta de saída: não apago.") from None
-    if alvo == raiz or len(alvo.relative_to(raiz).parts) < 2:
+    if not config.dentro_da_saida(alvo):
+        raise ValueError("Pasta fora da pasta dos PDFs: não apago.")
+    if any(alvo == r or len(alvo.relative_to(r).parts) < 2 for r in config.raizes_saida() if _dentro(alvo, r)):
         raise ValueError("Pasta inesperada: não apago.")
     g = ger[0]
     folhas = g.get("folhas")

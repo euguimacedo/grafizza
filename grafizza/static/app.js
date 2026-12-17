@@ -608,6 +608,7 @@ function mostrarResultado(r) {
   $("#resultado-gerar").innerHTML = `
     <div class="sucesso"><h2>✓ Pronto! ${plural(r.gerados, "PDF gerado", "PDFs gerados")}</h2>
       <p>Os PDFs estão em pastas numeradas, uma por tamanho. Imprima a <b>100% (tamanho real)</b> na Konica tudo da pasta 1, corte com o arquivo indicado, depois a pasta 2, e assim por diante.</p>
+      <p class="caminho">📁 <span>${esc(r.pasta)}</span> <button class="mini" id="copiar-caminho">Copiar caminho</button></p>
       <div class="linha"><button class="primario" id="abrir-res">📂 Abrir a pasta dos PDFs</button>
         <a href="${arq("lista_producao.pdf")}" target="_blank"><button>Lista para imprimir</button></a></div></div>
     ${r.erros.length ? `<div class="cartao"><b class="erros">Não consegui gerar:</b><ul>${r.erros.map((e) => `<li>Pedido ${esc(e.pedido)}: ${esc(e.erro)}</li>`).join("")}</ul></div>` : ""}
@@ -618,6 +619,7 @@ function mostrarResultado(r) {
         <button class="mini" data-reimp="${esc(l.item_id)}" data-total="${l.folhas_total}">Reimprimir folha</button></li>`).join("")}</ul></div>`).join("")}`;
   $("#abrir-res").addEventListener("click", () => abrirPasta(r.pasta));
   ligarReimprimir($("#resultado-gerar"));
+  $("#copiar-caminho").addEventListener("click", () => copiarTexto(r.pasta));
   $("#resultado-gerar").scrollIntoView({ behavior: "smooth" });
 }
 
@@ -1112,4 +1114,53 @@ async function carregarRegistro() {
   };
   $("#reg-eventos").innerHTML = r.eventos.length ? `<ul class="lista-simples">${r.eventos.map((e) => `<li><div style="flex:0 0 110px"><b>${hora(e.data)}</b></div><div style="flex:1">${desc(e)}</div></li>`).join("")}</ul>`
     : `<p class="dica">Nada registrado nesse período.</p>`;
+}
+
+/* Pasta dos PDFs: onde o Grafizza grava o que é gerado (Ajustes) */
+async function copiarTexto(t) {
+  try { await navigator.clipboard.writeText(t); aviso("Caminho copiado. Cole na barra de endereço do Windows Explorer."); }
+  catch { prompt("Copie o caminho:", t); }
+}
+$("#btn-pasta-pdfs").addEventListener("click", async () => {
+  $("#menu-lista").hidden = true;
+  const info = await tenta(() => api("/api/pasta-saida"));
+  if (info) janelaPastaPdfs(info);
+});
+function janelaPastaPdfs(info) {
+  document.querySelectorAll(".senha-fundo").forEach((x) => x.remove());
+  const fundo = document.createElement("div");
+  fundo.className = "senha-fundo";
+  const padrao = info.atual === info.padrao, naSugestao = info.atual === info.sugestao;
+  fundo.innerHTML = `<div class="senha-caixa pasta-caixa"><h3>Pasta dos PDFs</h3>
+    <p>Os PDFs e as listas de produção são gravados em:</p>
+    <p class="caminho"><span>${esc(info.atual)}</span></p>
+    <div class="linha"><button class="mini" data-acao="abrir">📂 Abrir</button><button class="mini" data-acao="copiar">Copiar caminho</button></div>
+    <hr>
+    <p><b>Trocar a pasta</b> (vale para as próximas gerações; as antigas continuam onde estão):</p>
+    <div class="pasta-opcoes">
+      ${naSugestao ? "" : `<button class="primario" data-acao="sugestao">Usar “Grafizza - Impressão” na Área de Trabalho</button>`}
+      <button data-acao="escolher">Escolher outra pasta…</button>
+      ${padrao ? "" : `<button data-acao="padrao">Voltar ao padrão (dentro da pasta do Grafizza)</button>`}
+    </div>
+    <div class="linha" style="justify-content:flex-end"><button data-acao="fechar">Fechar</button></div></div>`;
+  const fim = () => fundo.remove();
+  const trocar = async (caminho) => {
+    const r = await tenta(() => api("/api/pasta-saida", { method: "POST", json: { caminho } }));
+    if (r) { aviso("Pasta dos PDFs alterada."); janelaPastaPdfs(r); }
+  };
+  fundo.addEventListener("click", async (e) => {
+    const a = e.target.closest("[data-acao]"); if (!a) { if (e.target === fundo) fim(); return; }
+    const acao = a.dataset.acao;
+    if (acao === "fechar") fim();
+    if (acao === "abrir") abrirPasta(info.atual);
+    if (acao === "copiar") copiarTexto(info.atual);
+    if (acao === "sugestao") trocar(info.sugestao);
+    if (acao === "padrao") trocar(null);
+    if (acao === "escolher") {
+      const r = await tenta(() => api("/api/escolher-pasta", { method: "POST", json: { inicial: info.atual, titulo: "Pasta dos PDFs" } }));
+      if (r && r.pasta) trocar(r.pasta);
+    }
+  });
+  fundo.addEventListener("keydown", (e) => { if (e.key === "Escape") fim(); });
+  document.body.appendChild(fundo);
 }

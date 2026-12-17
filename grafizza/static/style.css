@@ -248,3 +248,9 @@ button.perigo:hover { background: #fdecea; }
 #reg-dias table { width: 100%; border-collapse: collapse; }
 #reg-dias th, #reg-dias td { padding: 8px 10px; border-bottom: 1px solid var(--linha); text-align: right; }
 #reg-dias th:first-child, #reg-dias td:first-child { text-align: left; }
+
+.caminho { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13.5px; }
+.caminho span { font-family: Consolas, "Courier New", monospace; background: rgba(0,0,0,.05); padding: 3px 8px; border-radius: 6px; word-break: break-all; }
+.pasta-caixa { width: min(560px, 100%); }
+.pasta-opcoes { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 14px; }
+.pasta-opcoes button { text-align: left; }

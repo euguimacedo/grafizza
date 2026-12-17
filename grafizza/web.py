@@ -381,10 +381,7 @@ def apagar_geracao(lid):
 @app.get("/api/arquivo")
 def arquivo():
     p = Path(request.args.get("caminho", ""))
-    raiz = config.pasta_saida().resolve()
-    try:
-        p.resolve().relative_to(raiz)
-    except ValueError:
+    if not config.dentro_da_saida(p):
         abort(403)
     if not p.exists():
         abort(404)
@@ -415,17 +412,32 @@ def escolher_pasta():
         root.withdraw()
         root.attributes("-topmost", True)
         inicial = (request.get_json() or {}).get("inicial") or store.carregar_config().get("ultima_pasta_artes")
-        pasta = filedialog.askdirectory(initialdir=inicial or None, title="Pasta das artes")
+        titulo = (request.get_json() or {}).get("titulo") or "Pasta das artes"
+        pasta = filedialog.askdirectory(initialdir=inicial or None, title=titulo)
         root.destroy()
     except Exception as e:  # noqa: BLE001
         raise ValueError(f"Não foi possível abrir a janela de pastas ({e}). Digite o caminho.")
     return jsonify({"pasta": pasta or ""})
 
 
+@app.get("/api/pasta-saida")
+def pasta_saida_get():
+    return jsonify({"atual": str(config.pasta_saida()), "padrao": str(config.pasta_saida_padrao()),
+                    "sugestao": str(config.sugestao_pasta_saida())})
+
+
+@app.post("/api/pasta-saida")
+def pasta_saida_set():
+    config.definir_pasta_saida((request.get_json() or {}).get("caminho") or None)
+    return pasta_saida_get()
+
+
 @app.post("/api/config")
 def config_set():
     d = request.get_json()
-    permitido = {k: d[k] for k in ("pasta_saida", "completar_folha_padrao", "modelo_legenda") if k in d}
+    permitido = {k: d[k] for k in ("completar_folha_padrao", "modelo_legenda") if k in d}
+    if "pasta_saida" in d:
+        config.definir_pasta_saida(d["pasta_saida"] or None)
     return jsonify(store.atualizar_config(**permitido))
 
 

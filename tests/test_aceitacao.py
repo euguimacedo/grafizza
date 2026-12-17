@@ -748,3 +748,24 @@ def test_registro_inclui_geracoes_antigas(dados):
     evs = registro.eventos()
     assert [e["tipo"] for e in evs] == ["geracao"] and evs[0]["folhas"] == registro.folhas_da_geracao(r) >= 1
     assert evs[0]["pedidos"] == ["710002"]
+
+
+def test_trocar_pasta_dos_pdfs(dados):
+    from grafizza import config, lote as L
+    it = item("710003", kits=7)
+    confirmar_arte(it, fazer_imagem(dados / "a.png"))
+    lote = L.criar([it])
+    r1 = L.gerar(lote["id"])
+    nova = dados / "Area de Trabalho" / "Grafizza - Impressão"
+    config.definir_pasta_saida(str(nova))
+    r2 = L.gerar(lote["id"])
+    assert Path(r2["pasta"]).resolve().is_relative_to(nova.resolve())
+    assert config.dentro_da_saida(r1["pasta"]) and config.dentro_da_saida(r2["pasta"])
+    assert not config.dentro_da_saida(dados / "outra")
+    L.definir_senha("teste123")
+    L.apagar_geracao(lote["id"], r1["pasta"], "teste123")  # a geração da pasta antiga ainda pode ser apagada
+    assert not Path(r1["pasta"]).exists()
+    with pytest.raises(ValueError):
+        config.definir_pasta_saida("pasta-sem-caminho-completo")
+    config.definir_pasta_saida(None)
+    assert config.pasta_saida() == config.pasta_saida_padrao()
