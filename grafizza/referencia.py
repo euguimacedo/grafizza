@@ -49,6 +49,18 @@ def _caixa_geometrica(obj):
     return min(xs), min(ys), max(xs), max(ys)
 
 
+def _traco(obj):
+    """(cor do contorno RGB, tem preenchimento?) de um caminho; cor None se não tem contorno."""
+    modo, contorno = ctypes.c_int(), ctypes.c_int()
+    raw.FPDFPath_GetDrawMode(obj.raw, ctypes.byref(modo), ctypes.byref(contorno))
+    cor = None
+    if contorno.value:
+        r, g, b, a = (ctypes.c_uint() for _ in range(4))
+        if raw.FPDFPageObj_GetStrokeColor(obj.raw, ctypes.byref(r), ctypes.byref(g), ctypes.byref(b), ctypes.byref(a)):
+            cor = (r.value, g.value, b.value)
+    return cor, modo.value != 0
+
+
 def _objetos(pagina, H):
     """Todos os caminhos (vetores) da página com caixa em mm (origem superior esquerda)."""
     out = []
@@ -63,8 +75,9 @@ def _objetos(pagina, H):
         else:                                           # aproximação: desconta a linha dos dois lados
             k = 2 * _contorno(obj)
             w, h = (r - l - k) * PT_MM, (t - b - k) * PT_MM
+        cor, preenchido = _traco(obj)
         out.append({
-            "obj": obj, "nivel": obj.level,
+            "obj": obj, "nivel": obj.level, "cor": cor, "preenchido": preenchido,
             "x0": l * PT_MM, "x1": r * PT_MM, "y0": H - t * PT_MM, "y1": H - b * PT_MM,
             "cx": (l + r) / 2 * PT_MM, "cy": H - (b + t) / 2 * PT_MM, "w": w, "h": h,
             "curvo": raw.FPDF_SEGMENT_BEZIERTO in _segmentos(obj),
@@ -130,11 +143,21 @@ def ler(caminho, sangria_mm=1.0) -> dict:
     else:
         legenda = _sugerir_legenda(W, H, posicoes, tamanho, sangria_mm, outros)
     dentro_de_grupo = any(o["nivel"] > 0 for o in membros)
+    # cor dos contornos de corte (a mais comum entre os adesivos) e borda de descarte (retângulo em volta de tudo)
+    cores = [o["cor"] for o in membros if o["cor"] is not None]
+    cor_corte = max(set(cores), key=cores.count) if cores else None
+    x0 = min(p["x"] for p in posicoes) - tamanho / 2
+    x1 = max(p["x"] for p in posicoes) + tamanho / 2
+    y0 = min(p["y"] for p in posicoes) - tamanho / 2
+    y1 = max(p["y"] for p in posicoes) + tamanho / 2
+    borda = any(not o["curvo"] and not o["preenchido"] and o["cor"] is not None and
+                o["x0"] <= x0 and o["x1"] >= x1 and o["y0"] <= y0 and o["y1"] >= y1 for o in outros)
     return {
         "pagina": {"largura_mm": round(W, 2), "altura_mm": round(H, 2)},
         "rotacao": rot,
         "formato": formato, "tamanho_mm": tamanho, "posicoes": posicoes,
         "legenda": legenda, "legenda_do_corel": bool(contorno_leg), "outros_objetos": len(outros),
+        "cor_corte": cor_corte, "borda_descarte": borda,
         "contornos_em_grupo": dentro_de_grupo,
     }
 
@@ -190,15 +213,22 @@ def gerar_base(caminho_ref, destino) -> dict:
         removidos = 0
         alvo = info["tamanho_mm"]
         lg = info["legenda"] if info.get("legenda_do_corel") else None
+        cor_corte = tuple(info["cor_corte"]) if info.get("cor_corte") else None
+        outros_cortes = 0
         for o in _objetos(pg, H):
+            if o["nivel"] != 0:
+                continue
             forma_ok = ("redondo" if o["curvo"] else "quadrado") == info["formato"]
-            if o["nivel"] == 0 and forma_ok and abs(o["w"] - alvo) <= 0.6 and abs(o["h"] - alvo) <= 0.6:
+            if forma_ok and abs(o["w"] - alvo) <= 0.6 and abs(o["h"] - alvo) <= 0.6:
                 pg.remove_obj(o["obj"])
                 removidos += 1
-            elif lg and o["nivel"] == 0 and not o["curvo"] and abs(o["cx"] - lg["x"]) < 0.3 and abs(o["cy"] - lg["y"]) < 0.3:
+            elif lg and not o["curvo"] and abs(o["cx"] - lg["x"]) < 0.3 and abs(o["cy"] - lg["y"]) < 0.3:
                 pg.remove_obj(o["obj"])                    # contorno da legenda (é corte, não impressão)
+            elif cor_corte and o["cor"] == cor_corte and not o["preenchido"]:
+                pg.remove_obj(o["obj"])                    # qualquer outro corte (ex.: borda de descarte)
+                outros_cortes += 1
         pg.gen_content()
         doc.save(str(destino))
     finally:
         doc.close()
-    return {"removidos": removidos, "esperados": len(info["posicoes"])}
+    return {"removidos": removidos, "esperados": len(info["posicoes"]), "outros_cortes": outros_cortes}

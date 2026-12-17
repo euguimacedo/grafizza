@@ -411,7 +411,7 @@ def test_enquadramento_automatico_nada_importante_fora_do_corte(dados, formato, 
         assert max(abs(p[c] - fundo[c]) for c in range(3)) <= 12, (ang, p)
 
 
-def _pdf_corel(destino, formato="redondo", tam=30, cols=9, linhas=12, passo=34, x0=24, y0=26, legenda=None):
+def _pdf_corel(destino, formato="redondo", tam=30, cols=9, linhas=12, passo=34, x0=24, y0=26, legenda=None, borda=False):
     """Imita o PDF exportado do Corel: marcas pretas nos cantos + contornos de corte (traço fino, sem preenchimento)."""
     from reportlab.pdfgen import canvas
     c = canvas.Canvas(str(destino), pagesize=(320 * MM, 450 * MM))
@@ -428,6 +428,10 @@ def _pdf_corel(destino, formato="redondo", tam=30, cols=9, linhas=12, passo=34, 
                 c.circle(x * MM, (450 - y) * MM, tam / 2 * MM, stroke=1, fill=0)
             else:
                 c.rect((x - tam / 2) * MM, (450 - y - tam / 2) * MM, tam * MM, tam * MM, stroke=1, fill=0)
+    if borda:                                                     # borda de descarte em volta de todos os adesivos
+        bx0, by0 = x0 - tam / 2 - 4, y0 - tam / 2 - 4
+        bx1, by1 = x0 + (cols - 1) * passo + tam / 2 + 4, y0 + (linhas - 1) * passo + tam / 2 + 4
+        c.rect(bx0 * MM, (450 - by1) * MM, (bx1 - bx0) * MM, (by1 - by0) * MM, stroke=1, fill=0)
     if legenda:                                                   # contorno de corte da mini legenda (x, y, larg, alt)
         lx, ly, lw, lh = legenda
         c.rect((lx - lw / 2) * MM, (450 - ly - lh / 2) * MM, lw * MM, lh * MM, stroke=1, fill=0)
@@ -446,7 +450,7 @@ def test_molde_a_partir_do_pdf_do_corel(dados, formato):
     assert r["pagina"] == {"largura_mm": 320.0, "altura_mm": 450.0}
     assert [(p["x"], p["y"]) for p in r["posicoes"]] == [(float(x), float(y)) for x, y in centros]  # ordem: linha a linha
     base = dados / "base.pdf"
-    assert referencia.gerar_base(ref, base) == {"removidos": 108, "esperados": 108}
+    assert referencia.gerar_base(ref, base) == {"removidos": 108, "esperados": 108, "outros_cortes": 0}
     with pytest.raises(ValueError):                               # o PDF-base não tem mais contornos
         referencia.ler(base)
     g = gabaritos.salvar({"nome": "teste", "pagina": r["pagina"], "origem": "superior_esquerdo", "formato": formato,
@@ -616,3 +620,19 @@ def test_varias_planilhas_num_lote_sem_repetir_pedido(dados):
                     ("2000009876543210", "Mercado Livre"), ("2612170TTK0001", "TikTok (UpSeller)")]
     assert lote["repetidos_ignorados"] == ["2612150BXN198N"]
     assert lote["canais"] == ["Mercado Livre", "Shopee", "TikTok Shop", "UpSeller"]
+
+
+def test_borda_de_descarte_nao_e_impressa(dados):
+    """Retângulo de corte em volta dos adesivos (para soltar a matriz) sai do PDF-base; as marcas ficam."""
+    from grafizza import referencia
+    import pypdfium2 as pdfium
+    ref = dados / "corel_borda.pdf"
+    _pdf_corel(ref, "redondo", legenda=(160, 438, 180, 8), borda=True)
+    r = referencia.ler(ref)
+    assert r["borda_descarte"] is True and len(r["posicoes"]) == 108 and r["legenda_do_corel"] is True
+    base = dados / "base_borda.pdf"
+    res = referencia.gerar_base(ref, base)
+    assert res["removidos"] == 108 and res["outros_cortes"] == 1
+    d = pdfium.PdfDocument(str(base))
+    assert len(list(d[0].get_objects())) == 4                     # só as 4 marcas
+    d.close()

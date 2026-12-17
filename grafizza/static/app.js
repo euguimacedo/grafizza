@@ -853,6 +853,7 @@ function formGab(g) {
       ${r.contornos_removidos >= r.posicoes.length ? ok("PDF-base gerado sem os contornos (só marcas)") : av("Não consegui tirar os contornos do PDF (estão agrupados). Desagrupe no Corel ou envie o PDF-base separado abaixo.")}
       ${r.legenda_do_corel ? ok("Contorno da mini legenda encontrado: o texto vai entrar inteiro dentro dele (legenda destacável)")
         : r.legenda ? ok("Faixa da legenda sugerida junto da borda (sem contorno de corte)") : av("Não achei espaço livre para a legenda: preencha a faixa abaixo.")}
+      ${r.borda_descarte ? ok("Borda de descarte encontrada (é só corte, não vai ser impressa)") : ""}
       ${r.rotacao ? av(`O PDF veio com a página girada (${r.rotacao}°). Confira a orientação.`) : ""}
     </ul><p><b>Falta só:</b> escrever o <b>nome exato do arquivo de corte (PLT)</b>, clicar em <b>Salvar e validar</b> e depois conferir o PLT logo abaixo.</p>`;
     $("#g-plt").focus();
