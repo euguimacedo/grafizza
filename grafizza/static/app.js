@@ -375,9 +375,12 @@ function renderConferir() {
             ${desconhecida ? `<label>Tamanho (cm) <input type="number" min="1" step="0.5" data-f="tam_cm" value="${i.tamanho_mm ? i.tamanho_mm / 10 : ""}"></label>
             <label>Adesivos por kit <input type="number" min="1" data-f="unidades_kit" value="${i.unidades_kit ?? ""}"></label>
             <label>Formato <select data-f="formato_conf"><option value="">escolher…</option><option value="redondo" ${i.formato === "redondo" ? "selected" : ""}>Redondo</option><option value="quadrado" ${i.formato === "quadrado" ? "selected" : ""}>Quadrado</option></select></label>` : ""}
-            <label>Total a produzir <input type="number" min="1" data-f="unidades" value="${i.unidades ?? ""}"></label>
+            <label title="Quantidade que o cliente pediu (kits × unidades do kit). Aparece na mini legenda.">Total pedido (un.) <input type="number" min="1" data-f="unidades" value="${i.unidades ?? ""}"></label>
             ${i.gabaritos_opcoes && i.gabaritos_opcoes.length > 1 ? `<label>Molde <select data-f="gabarito_id">${i.gabaritos_opcoes.map((g) => `<option value="${g.id}" ${i.gabarito && i.gabarito.id === g.id ? "selected" : ""}>${esc(g.nome)}</option>`).join("")}</select></label>` : ""}
-            <label>Última folha <select data-f="completar_folha"><option value="">igual ao lote</option><option value="1" ${i.completar_folha === true ? "selected" : ""}>folha cheia (brinde)</option><option value="0" ${i.completar_folha === false ? "selected" : ""}>não completar</option></select></label>
+            <label>Última folha <select data-f="completar_folha" title="O que fazer com os espaços que sobram na última folha">
+              <option value="">Padrão do lote (${S.lote.completar_folha ? "sobras de brinde" : "quantidade exata"})</option>
+              <option value="1" ${i.completar_folha === true ? "selected" : ""}>Sempre folha cheia (sobras de brinde)</option>
+              <option value="0" ${i.completar_folha === false ? "selected" : ""}>Quantidade exata (precisa de molde parcial)</option></select></label>
           </div>
           ${desconhecida ? `<div class="linha"><button class="primario" data-confirmar-var>Confirmar produto</button><label><input type="checkbox" data-salvar-regra checked> lembrar para os próximos pedidos</label></div>` : ""}
           ${i.unidades_manual ? `<button class="link" data-auto>voltar ao total calculado (${fmt(i.kits)} × ${fmt(i.unidades_kit)})</button>` : ""}
