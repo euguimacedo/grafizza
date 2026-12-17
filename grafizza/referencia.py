@@ -150,7 +150,7 @@ def ler(caminho, sangria_mm=1.0) -> dict:
     x1 = max(p["x"] for p in posicoes) + tamanho / 2
     y0 = min(p["y"] for p in posicoes) - tamanho / 2
     y1 = max(p["y"] for p in posicoes) + tamanho / 2
-    borda = any(not o["curvo"] and not o["preenchido"] and o["cor"] is not None and
+    borda = any(not o["preenchido"] and o["cor"] is not None and
                 o["x0"] <= x0 and o["x1"] >= x1 and o["y0"] <= y0 and o["y1"] >= y1 for o in outros)
     return {
         "pagina": {"largura_mm": round(W, 2), "altura_mm": round(H, 2)},
@@ -168,9 +168,7 @@ def _contorno_legenda(outros, posicoes, tamanho, sangria):
     meia = tamanho / 2 + sangria
     cands = []
     for o in outros:
-        if o["curvo"]:
-            continue
-        curto, longo = sorted((o["w"], o["h"]))
+        curto, longo = sorted((o["w"], o["h"]))           # retângulo comprido, de canto reto ou arredondado
         if not (3 <= curto <= 25 and longo >= 3 * curto and longo >= 20):
             continue
         invade = any(o["x0"] < p["x"] + meia and o["x1"] > p["x"] - meia and o["y0"] < p["y"] + meia and o["y1"] > p["y"] - meia
@@ -222,7 +220,7 @@ def gerar_base(caminho_ref, destino) -> dict:
             if forma_ok and abs(o["w"] - alvo) <= 0.6 and abs(o["h"] - alvo) <= 0.6:
                 pg.remove_obj(o["obj"])
                 removidos += 1
-            elif lg and not o["curvo"] and abs(o["cx"] - lg["x"]) < 0.3 and abs(o["cy"] - lg["y"]) < 0.3:
+            elif lg and abs(o["cx"] - lg["x"]) < 0.3 and abs(o["cy"] - lg["y"]) < 0.3 and not o["preenchido"]:
                 pg.remove_obj(o["obj"])                    # contorno da legenda (é corte, não impressão)
             elif cor_corte and o["cor"] == cor_corte and not o["preenchido"]:
                 pg.remove_obj(o["obj"])                    # qualquer outro corte (ex.: borda de descarte)

@@ -411,7 +411,8 @@ def test_enquadramento_automatico_nada_importante_fora_do_corte(dados, formato, 
         assert max(abs(p[c] - fundo[c]) for c in range(3)) <= 12, (ang, p)
 
 
-def _pdf_corel(destino, formato="redondo", tam=30, cols=9, linhas=12, passo=34, x0=24, y0=26, legenda=None, borda=False):
+def _pdf_corel(destino, formato="redondo", tam=30, cols=9, linhas=12, passo=34, x0=24, y0=26, legenda=None, borda=False,
+               raio=0):
     """Imita o PDF exportado do Corel: marcas pretas nos cantos + contornos de corte (traço fino, sem preenchimento)."""
     from reportlab.pdfgen import canvas
     c = canvas.Canvas(str(destino), pagesize=(320 * MM, 450 * MM))
@@ -431,10 +432,16 @@ def _pdf_corel(destino, formato="redondo", tam=30, cols=9, linhas=12, passo=34, 
     if borda:                                                     # borda de descarte em volta de todos os adesivos
         bx0, by0 = x0 - tam / 2 - 4, y0 - tam / 2 - 4
         bx1, by1 = x0 + (cols - 1) * passo + tam / 2 + 4, y0 + (linhas - 1) * passo + tam / 2 + 4
-        c.rect(bx0 * MM, (450 - by1) * MM, (bx1 - bx0) * MM, (by1 - by0) * MM, stroke=1, fill=0)
+        if raio:
+            c.roundRect(bx0 * MM, (450 - by1) * MM, (bx1 - bx0) * MM, (by1 - by0) * MM, raio * MM, stroke=1, fill=0)
+        else:
+            c.rect(bx0 * MM, (450 - by1) * MM, (bx1 - bx0) * MM, (by1 - by0) * MM, stroke=1, fill=0)
     if legenda:                                                   # contorno de corte da mini legenda (x, y, larg, alt)
         lx, ly, lw, lh = legenda
-        c.rect((lx - lw / 2) * MM, (450 - ly - lh / 2) * MM, lw * MM, lh * MM, stroke=1, fill=0)
+        if raio:
+            c.roundRect((lx - lw / 2) * MM, (450 - ly - lh / 2) * MM, lw * MM, lh * MM, raio * MM, stroke=1, fill=0)
+        else:
+            c.rect((lx - lw / 2) * MM, (450 - ly - lh / 2) * MM, lw * MM, lh * MM, stroke=1, fill=0)
     c.showPage()
     c.save()
     return centros
@@ -635,4 +642,25 @@ def test_borda_de_descarte_nao_e_impressa(dados):
     assert res["removidos"] == 108 and res["outros_cortes"] == 1
     d = pdfium.PdfDocument(str(base))
     assert len(list(d[0].get_objects())) == 4                     # só as 4 marcas
+    d.close()
+
+
+def test_padrao_sugerido_legenda_e_borda_arredondadas(dados):
+    """Padrão sugerido: 3x3 com 3 mm entre adesivos, legenda 110 x 7 mm e borda de descarte, cantos de 1 mm."""
+    from grafizza import referencia
+    import pypdfium2 as pdfium
+    ref = dados / "padrao.pdf"
+    # 9 x 12 adesivos de 30 mm com passo de 33 mm; legenda 3 mm abaixo da última linha
+    y_ult = 26 + 11 * 33
+    _pdf_corel(ref, "redondo", cols=9, linhas=12, passo=33, x0=28, y0=26,
+               legenda=(160, y_ult + 15 + 3 + 3.5, 110, 7), borda=True, raio=1)
+    r = referencia.ler(ref)
+    assert len(r["posicoes"]) == 108 and r["tamanho_mm"] == 30.0
+    assert r["legenda_do_corel"] and (r["legenda"]["largura"], r["legenda"]["altura"]) == (110.0, 7.0)
+    assert r["borda_descarte"] is True
+    base = dados / "padrao_base.pdf"
+    res = referencia.gerar_base(ref, base)
+    assert res["removidos"] == 108
+    d = pdfium.PdfDocument(str(base))
+    assert len(list(d[0].get_objects())) == 4                     # só as marcas
     d.close()
