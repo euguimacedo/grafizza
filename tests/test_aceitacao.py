@@ -696,3 +696,18 @@ def test_plt_em_outros_formatos_e_ilegivel_nao_trava(dados):
     v = gabaritos.validar(gabaritos.normalizar({**g, "pagina": {"largura_mm": 320, "altura_mm": 450},
                                                 "plt_conferencia": {"ok": None, "arquivo": "X.PLT"}}))
     assert not any("NÃO confere" in e for e in v["erros"]) and any("Não consegui ler" in a for a in v["avisos"])
+
+
+def test_plt_formato_camerapro_cameracut(dados):
+    """Formato real do CameraCut/CamPro: 'IN FSIZE... CMD:...;TB26,... U x,y D x,y' em 1/40 mm, folha girada."""
+    from grafizza import plt, referencia
+    ref = dados / "corel_cc.pdf"
+    centros = _pdf_corel(ref, "redondo", legenda=(160, 438, 110, 5), borda=True)
+    r = referencia.ler(ref)
+    g = {"nome": "3x3", "formato": "redondo", "corte_mm": {"largura": 30, "altura": 30}, "posicoes": r["posicoes"],
+         "legenda": r["legenda"], "plt": "3x3cm_Red_Gabarito.plt"}
+    hpgl = _plt(centros, legenda=(160, 438, 110, 5), transf=lambda x, y: (450 - y, x))
+    corpo = hpgl.replace("IN;SP1;", "").replace("PU", "U").replace("PD", "D").replace(";", " ")
+    cc = "IN FSIZE17440,12240 CMD:32,18000,12800,280,280;CMD:18,1;CMD:103,0;CMD:35,2,1,0;TB26,17440,12240 " + corpo
+    res = plt.conferir(cc, g, "3x3cm_Red_Gabarito.plt")
+    assert res["ok"], res["itens"]

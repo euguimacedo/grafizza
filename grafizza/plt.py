@@ -130,21 +130,27 @@ def _centralizar(pts):
     return [(x - mx, y - my) for x, y in pts], (mx, my)
 
 
-def _melhor_encaixe(molde_pts, plt_pts):
-    """Procura a orientação em que os centros do PLT caem sobre os do molde. Devolve (erro máx mm, nome, func, média)."""
-    m, _ = _centralizar(molde_pts)
+def _melhor_encaixe(molde_pts, plt_pts, extras=None):
+    """Procura a orientação em que os centros do PLT caem sobre os do molde. Devolve (erro máx mm, nome, func, média).
+
+    A grade de adesivos é simétrica: girada 90° e "girada 90° e espelhada" encaixam igualmente bem. Para desempatar,
+    `extras` traz pontos que não são simétricos (o centro da mini legenda): [(ponto_no_molde, [pontos_candidatos_no_plt])]."""
+    m, media_molde = _centralizar(molde_pts)
     p, media_plt = _centralizar(plt_pts)
-    melhor = (float("inf"), None, None)
+    opcoes = []
     for nome, f in TRANSFORMACOES:
         tp = [f(x, y) for x, y in p]
-        erro = 0.0
-        for mx, my in m:
-            erro = max(erro, min(math.hypot(mx - x, my - y) for x, y in tp))
-            if erro > melhor[0]:
-                break
-        if erro < melhor[0]:
-            melhor = (erro, nome, f)
-    return melhor[0], melhor[1], melhor[2], media_plt
+        erro = max(min(math.hypot(mx - x, my - y) for x, y in tp) for mx, my in m)
+        erro_extra = 0.0
+        for (ax, ay), cands in (extras or []):
+            alvo = (ax - media_molde[0], ay - media_molde[1])
+            dist = [math.hypot(fx - alvo[0], fy - alvo[1])
+                    for fx, fy in (f(cx - media_plt[0], cy - media_plt[1]) for cx, cy in cands)]
+            erro_extra = max(erro_extra, min(dist) if dist else float("inf"))
+        opcoes.append((round(erro, 2), erro_extra, nome, f))
+    opcoes.sort(key=lambda o: (o[0], o[1]))
+    erro, _, nome, f = opcoes[0]
+    return erro, nome, f, media_plt
 
 
 def conferir(texto_plt: str, molde: dict, nome_arquivo: str = "") -> dict:
@@ -185,18 +191,24 @@ def conferir(texto_plt: str, molde: dict, nome_arquivo: str = "") -> dict:
     tam = sum((a["w"] + a["h"]) / 2 for a in adesivos) / len(adesivos)
     itens.append((abs(tam - cw) <= 0.5, f"Tamanho do corte: {tam:.1f} mm (molde: {cw:g} mm)".replace(".", ",")))
 
+    lg = molde.get("legenda") or {}
+    extras = []
+    cands_leg = []
+    if lg.get("destacavel"):
+        longo, curto = max(lg["largura"], lg["altura"]), min(lg["largura"], lg["altura"])
+        cands_leg = [x for x in fs if abs(max(x["w"], x["h"]) - longo) <= 1.0 and abs(min(x["w"], x["h"]) - curto) <= 1.0]
+        if cands_leg:
+            extras.append(((lg["x"], lg["y"]), [(c["cx"], c["cy"]) for c in cands_leg]))
     erro, orient, f, media_plt = _melhor_encaixe([(p["x"], p["y"]) for p in molde["posicoes"]],
-                                                 [(a["cx"], a["cy"]) for a in adesivos])
+                                                 [(a["cx"], a["cy"]) for a in adesivos], extras)
     if len(adesivos) == n_molde:
         itens.append((erro <= TOL_POSICAO_MM,
                       f"Posições: conferem (diferença máxima {erro:.2f} mm, folha {orient} na plotter)".replace(".", ",")
                       if erro <= TOL_POSICAO_MM else
                       f"Posições NÃO conferem: diferença de até {erro:.1f} mm. O espaçamento do PLT é diferente do molde.".replace(".", ",")))
 
-    lg = molde.get("legenda") or {}
     if lg.get("destacavel"):
-        longo, curto = max(lg["largura"], lg["altura"]), min(lg["largura"], lg["altura"])
-        cands = [x for x in fs if abs(max(x["w"], x["h"]) - longo) <= 1.0 and abs(min(x["w"], x["h"]) - curto) <= 1.0]
+        cands = cands_leg
         ok_leg = False
         if cands and f is not None:
             mx = sum(p["x"] for p in molde["posicoes"]) / n_molde
