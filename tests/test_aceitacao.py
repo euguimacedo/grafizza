@@ -664,3 +664,15 @@ def test_padrao_sugerido_legenda_e_borda_arredondadas(dados):
     d = pdfium.PdfDocument(str(base))
     assert len(list(d[0].get_objects())) == 4                     # só as marcas
     d.close()
+
+
+def test_nome_do_plt_de_outro_tamanho_gera_alerta(dados):
+    from grafizza import gabaritos
+    base = {"nome": "t", "pagina": {"largura_mm": 320, "altura_mm": 450}, "formato": "redondo",
+            "corte_mm": {"largura": 30}, "posicoes": [{"n": 1, "x": 50, "y": 50}]}
+    errado = gabaritos.validar(gabaritos.normalizar({**base, "plt": "SRA3_4X4_Q70.PLT"}))["erros"]
+    assert any("indica 4×4 cm" in e and "3×3 cm" in e for e in errado)
+    certo = gabaritos.validar(gabaritos.normalizar({**base, "plt": "SRA3_3X3_R117.PLT"}))["erros"]
+    assert not any("indica" in e for e in certo)
+    sem_tamanho = gabaritos.validar(gabaritos.normalizar({**base, "plt": "redondo_pequeno.PLT"}))["erros"]
+    assert not any("indica" in e for e in sem_tamanho)

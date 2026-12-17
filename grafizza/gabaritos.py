@@ -169,6 +169,16 @@ def validar(g: dict) -> dict:
     W, H = pg["largura_mm"], pg["altura_mm"]
     if not g.get("plt"):
         erros.append("Informe o nome exato do PLT no U Disk.")
+    else:
+        # o nome do PLT costuma trazer o tamanho (ex.: SRA3_3X3_R117.PLT): se indicar outro tamanho, avisa
+        m = re.search(r"(\d+(?:[.,]\d+)?)\s*[xX×]\s*(\d+(?:[.,]\d+)?)", g["plt"])
+        if m:
+            a = float(m.group(1).replace(",", "."))
+            mm_plt = a * 10 if a <= 20 else a
+            corte = g.get("corte_mm", {}).get("largura")
+            if corte and abs(mm_plt - corte) > 0.5:
+                erros.append(f"O nome do PLT ({g['plt']}) indica {mm_plt / 10:g}×{mm_plt / 10:g} cm, mas este molde é de "
+                             f"{corte / 10:g}×{corte / 10:g} cm. Confira se é o arquivo certo.".replace(".", ",", 0))
     if g.get("formato") not in ("quadrado", "redondo"):
         erros.append("Formato deve ser quadrado ou redondo.")
     if not g.get("posicoes"):
