@@ -684,8 +684,11 @@ function desenharAdesivo() {
     const dw = iw * k * esc_, dh = ih * k * esc_;
     c.drawImage(ED.img, cx + ox * esc_ - dw / 2, cy + oy * esc_ - dh / 2, dw, dh);
     const dpi = iw / ((iw * k) / 25.4);
-    // só avisa quando a arte é pequena demais para o tamanho (pode sair borrada); acima de 300 dpi não há o que fazer
-    $("#folha-info").innerHTML = dpi < 300 ? `· <span class="st erro">⚠ arte pequena: pode sair borrada (≈ ${Math.round(dpi)} dpi). Peça a imagem original ao cliente.</span>` : "";
+    // resolução da arte no tamanho impresso: sempre visível; abaixo de 300 dpi pede a original ao cliente
+    const d = Math.round(dpi), px = `${iw}×${ih} px`;
+    $("#folha-info").innerHTML = d < 300
+      ? `· <span class="st erro">⚠ Arte ${px} · ≈ ${d} dpi: pequena, pode sair borrada. Peça a imagem original ao cliente.</span>`
+      : `· <span class="st ${d < 450 ? "atencao" : "ok"}" title="Resolução da arte no tamanho em que vai ser impressa">Arte ${px} · ≈ ${d} dpi${d < 450 ? " (aceitável)" : " (boa)"}</span>`;
   }
   c.restore();
   c.setLineDash([5, 4]); c.strokeStyle = "red"; c.lineWidth = 1; forma(cw, ch); c.stroke(); c.setLineDash([]);
