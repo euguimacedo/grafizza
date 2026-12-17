@@ -567,7 +567,7 @@ function mostrarResultado(r) {
 const ED = { item: null, img: null, aj: null, gab: null, pagina: 1, total: 1, gotas: false };
 function gabDoItem(i) { return S.gabaritos.find((g) => i.gabarito && g.id === i.gabarito.id); }
 async function abrirEditor(id) {
-  if (!S.gabaritos.length) S.gabaritos = await api("/api/gabaritos");
+  S.gabaritos = (await tenta(() => api("/api/gabaritos"))) || S.gabaritos;   // sempre atualizado (molde novo)
   const i = S.lote.itens.find((x) => x.id === id);
   // sem molde cadastrado, o adesivo ainda aparece com o tamanho e o formato do pedido (sangria padrão de 1 mm)
   ED.item = i; ED.pagina = 1;
@@ -670,6 +670,7 @@ async function atualizarFolha() {
   const semMolde = !i.gabarito;
   $("#folha-vazia").hidden = !semMolde; $("#img-folha").hidden = semMolde;
   $("#pg-ant").hidden = $("#pg-prox").hidden = semMolde; $("#pg-num").textContent = "";
+  $("#zoom-ctrl").hidden = semMolde;
   if (semMolde) {
     $("#folha-plt").textContent = "";
     $("#folha-vazia").innerHTML = `<div class="sem-molde"><b>Ainda não há molde de ${esc(i.tamanho_mm ? cm(i.tamanho_mm) : "")} ${esc(i.formato || "")}</b>
@@ -684,10 +685,77 @@ async function atualizarFolha() {
   const r = await fetch(url);
   if (!r.ok) { $("#folha-plt").textContent = "sem prévia"; return; }
   ED.total = +(r.headers.get("X-Total-Paginas") || 1);
-  $("#img-folha").src = URL.createObjectURL(await r.blob());
+  ZOOM.urlAlta = url.replace("largura=1100", "largura=3400"); ZOOM.alta = false;
+  await trocarImagemFolha(URL.createObjectURL(await r.blob()));
+  zoomAjustar();
   $("#pg-num").textContent = ` folha ${ED.pagina} de ${ED.total} `;
   $("#folha-plt").textContent = "Arquivo de corte: " + (r.headers.get("X-PLT") || i.gabarito.plt) + (i.gabarito.status === "demonstracao" ? " (molde de exemplo)" : "");
 }
+/* Zoom da folha inteira: rodinha do mouse amplia no ponto do mouse, arrastar move, "Ver legenda" vai direto nela */
+const ZOOM = { z: 1, tx: 0, ty: 0, urlAlta: "", alta: false, carregandoAlta: false };
+function trocarImagemFolha(src) {
+  return new Promise((ok) => { const img = $("#img-folha"); img.onload = () => ok(); img.src = src; });
+}
+function encaixe() {
+  const vista = $("#folha-vista"), img = $("#img-folha");
+  const W = vista.clientWidth, H = vista.clientHeight, w = img.naturalWidth || 1, h = img.naturalHeight || 1;
+  const s = Math.min((W - 24) / w, (H - 24) / h);
+  return { W, H, s, fw: w * s, fh: h * s };
+}
+function aplicarZoom() {
+  const e = encaixe();
+  $("#folha-palco").style.transform = `translate(${ZOOM.tx}px, ${ZOOM.ty}px) scale(${e.s * ZOOM.z})`;
+  $("#zoom-nivel").textContent = `${Math.round(ZOOM.z * 100)}%`;
+  if (ZOOM.z > 1.4 && !ZOOM.alta && !ZOOM.carregandoAlta && ZOOM.urlAlta) carregarAlta();
+}
+async function carregarAlta() {   // ao ampliar, troca pela imagem em alta resolução para dar para ler as letras miúdas
+  ZOOM.carregandoAlta = true;
+  const r = await fetch(ZOOM.urlAlta).catch(() => null);
+  if (r && r.ok) { await trocarImagemFolha(URL.createObjectURL(await r.blob())); ZOOM.alta = true; aplicarZoom(); }
+  ZOOM.carregandoAlta = false;
+}
+function zoomAjustar() {
+  const e = encaixe();
+  ZOOM.z = 1; ZOOM.tx = (e.W - e.fw) / 2; ZOOM.ty = (e.H - e.fh) / 2; aplicarZoom();
+}
+function zoomEm(px, py, novo) {
+  novo = Math.max(1, Math.min(12, novo));
+  ZOOM.tx = px - (px - ZOOM.tx) * (novo / ZOOM.z); ZOOM.ty = py - (py - ZOOM.ty) * (novo / ZOOM.z); ZOOM.z = novo;
+  if (novo === 1) return zoomAjustar();
+  aplicarZoom();
+}
+function zoomNoPonto(fx, fy, novo) {   // fx, fy = posição na folha (0 a 1)
+  const e = encaixe(); ZOOM.z = novo;
+  ZOOM.tx = e.W / 2 - fx * e.fw * novo; ZOOM.ty = e.H / 2 - fy * e.fh * novo; aplicarZoom();
+}
+(() => {
+  const vista = $("#folha-vista"); let arr = null;
+  vista.addEventListener("wheel", (ev) => {
+    if ($("#img-folha").hidden) return;
+    ev.preventDefault();
+    const r = vista.getBoundingClientRect();
+    zoomEm(ev.clientX - r.left, ev.clientY - r.top, ZOOM.z * (ev.deltaY < 0 ? 1.2 : 1 / 1.2));
+  }, { passive: false });
+  vista.addEventListener("mousedown", (ev) => { arr = { x: ev.clientX, y: ev.clientY, tx: ZOOM.tx, ty: ZOOM.ty }; vista.classList.add("arrastando"); });
+  window.addEventListener("mouseup", () => { arr = null; vista.classList.remove("arrastando"); });
+  window.addEventListener("mousemove", (ev) => { if (!arr) return; ZOOM.tx = arr.tx + ev.clientX - arr.x; ZOOM.ty = arr.ty + ev.clientY - arr.y; aplicarZoom(); });
+  vista.addEventListener("dblclick", (ev) => {
+    const r = vista.getBoundingClientRect();
+    if (ZOOM.z > 1) zoomAjustar(); else zoomEm(ev.clientX - r.left, ev.clientY - r.top, 4);
+  });
+  const centro = () => [vista.clientWidth / 2, vista.clientHeight / 2];
+  $("#zoom-mais").addEventListener("click", () => zoomEm(...centro(), ZOOM.z * 1.5));
+  $("#zoom-menos").addEventListener("click", () => zoomEm(...centro(), ZOOM.z / 1.5));
+  $("#zoom-ajustar").addEventListener("click", zoomAjustar);
+  $("#zoom-legenda").addEventListener("click", () => {
+    const g = ED.gab;
+    if (!g || !g.legenda) return aviso("Este molde não tem área de legenda cadastrada.", true);
+    const W = g.pagina.largura_mm, H = g.pagina.altura_mm;
+    const y = g.origem === "inferior_esquerdo" ? H - g.legenda.y : g.legenda.y;
+    zoomNoPonto(g.legenda.x / W, y / H, Math.min(12, Math.max(3, (W * 0.8) / g.legenda.largura * 1.6)));
+  });
+  window.addEventListener("resize", () => { if (!$("#modal").hidden) zoomAjustar(); });
+})();
 $("#pg-ant").addEventListener("click", () => { if (ED.pagina > 1) { ED.pagina--; atualizarFolha(); } });
 $("#pg-prox").addEventListener("click", () => { if (ED.pagina < ED.total) { ED.pagina++; atualizarFolha(); } });
 $("#btn-salvar-ajuste").addEventListener("click", async () => {

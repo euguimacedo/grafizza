@@ -202,3 +202,12 @@ small { color: var(--suave); }
 .grupo-fila { border: 1px solid var(--linha); border-radius: 12px; margin-bottom: 12px; overflow: hidden; }
 .grupo-fila-cab { display: flex; gap: 14px; align-items: center; background: var(--turq-claro); padding: 10px 14px; } .grupo-fila-cab b { flex: 1; color: var(--tinta); }
 .grupo-fila ul { padding: 0 14px; }
+
+/* folha inteira com zoom */
+#folha-vista { position: relative; overflow: hidden; height: 74vh; padding: 0; cursor: grab; user-select: none; }
+#folha-vista.arrastando { cursor: grabbing; }
+#folha-palco { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+#folha-palco img { display: block; max-width: none; max-height: none; box-shadow: 0 4px 16px rgba(0,0,0,.25); }
+#folha-vista #folha-vazia { position: absolute; inset: 0; overflow: auto; }
+.zoom-ctrl button { padding: 4px 10px; } #zoom-nivel { min-width: 52px; text-align: center; font-weight: 800; }
+.zoom-ctrl small { color: var(--suave); }

@@ -194,7 +194,12 @@
         <h4>Folha inteira <span id="folha-info"></span></h4>
         <div class="linha"><button id="pg-ant">◀</button><span id="pg-num"></span><button id="pg-prox">▶</button>
           <span class="corte-info" id="folha-plt"></span></div>
-        <div class="folha-img"><img id="img-folha" alt="prévia da folha"><div id="folha-vazia" hidden></div></div>
+        <div class="linha zoom-ctrl" id="zoom-ctrl">
+          <button id="zoom-menos" title="Diminuir">−</button><span id="zoom-nivel">100%</span><button id="zoom-mais" title="Aumentar">+</button>
+          <button id="zoom-ajustar">Ajustar à tela</button><button id="zoom-legenda">🔍 Ver legenda</button>
+          <small>Use a rodinha do mouse para ampliar e arraste para mover.</small></div>
+        <div class="folha-img" id="folha-vista"><div id="folha-palco"><img id="img-folha" alt="prévia da folha" draggable="false"></div>
+          <div id="folha-vazia" hidden></div></div>
       </div>
     </div>
   </div>
