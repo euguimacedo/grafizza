@@ -101,10 +101,14 @@ def geometria_arte(g, ajuste, info, caminho=None):
     z = float(ajuste.get("zoom") or 1.0)
     iw, ih = info["largura_px"], info["altura_px"]
     if ajuste["modo"] == "auto" and caminho:
-        e = enquadrar.calcular(caminho, g.get("formato") or "quadrado", cw, ch)
+        e = enquadrar.calcular(caminho, g.get("formato") or "quadrado", cw, ch, sangria_mm=s)
         dw, dh = e["largura_mm"] * z, e["altura_mm"] * z
         ox, oy = e["dx_mm"] * z, e["dy_mm"] * z
         cor = ajuste["cor"] if ajuste.get("cor_definida") else e["cor"]
+        if e.get("redonda"):   # arte redonda pronta: desenha a versão com a borda estendida na sangria
+            return {"largura_mm": dw, "altura_mm": dh, "dx_mm": ox + float(ajuste.get("dx") or 0),
+                    "dy_mm": oy + float(ajuste.get("dy") or 0), "cor": cor, "dpi": e["dpi"] / z,
+                    "imagem": e["imagem"]}
     else:
         if ajuste["modo"] in ("preparada", "auto"):
             bw, bh = cw + 2 * s, ch + 2 * s
@@ -140,7 +144,10 @@ def desenhar_adesivo(c, g, cx, cy, caminho_img, info, ajuste):
     ax = cx + geo["dx_mm"] * mm
     ay = cy - geo["dy_mm"] * mm
     c.translate(ax, ay)
-    ori = info.get("orientacao", 1)
+    if geo.get("imagem"):      # imagem já preparada (orientação aplicada)
+        caminho_img, ori = geo["imagem"], 1
+    else:
+        ori = info.get("orientacao", 1)
     rot = {3: 180, 4: 180, 6: -90, 5: -90, 8: 90, 7: 90}.get(ori, 0)
     if rot:
         c.rotate(rot)

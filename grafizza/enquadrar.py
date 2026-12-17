@@ -10,12 +10,20 @@ Como funciona:
    segurança (no redondo, pela distância real ao centro do círculo).
 4. O fundo do adesivo e a sangria são preenchidos com a cor de fundo.
 Se a borda não for uniforme (foto, degradê), quase tudo vira conteúdo e a imagem inteira entra no corte.
+
+Arte que já vem redonda (o cliente mandou o adesivo pronto, círculo encostando na borda da imagem):
+no adesivo redondo, a borda do círculo da arte vai exatamente na linha de corte e a sangria continua o
+desenho da borda para fora (estende cada raio), em vez de pintar de uma cor só. Assim não sobra filete
+branco se o corte variar um pouco, e a borda da arte não é cortada.
 """
+import hashlib
 import math
 import os
 from functools import lru_cache
 
 from PIL import Image, ImageFilter, ImageOps
+
+from . import config
 
 TOLERANCIA = 48        # diferença de cor (0-255) para considerar "conteúdo"
 LADO_ANALISE = 480     # a análise é feita numa cópia reduzida (a imagem impressa continua a original)
@@ -69,8 +77,11 @@ def _analisar(caminho: str, mtime: float, tamanho: int) -> dict:
                 rmax = max(rmax, math.hypot(x - cx, (y + (0 if y < cy else 1)) - cy))
     if rmax == 0:
         rmax = math.hypot(bbox[2] - bbox[0], bbox[3] - bbox[1]) / 2
+    circulo = _circulo(dpx, bbox, w, h) if uniforme >= 0.85 else None
     k = W / w                                        # pixels da original por pixel da análise
     return {
+        "circular": bool(circulo),
+        "circulo_px": [circulo[0] * k, circulo[1] * k, circulo[2] * k] if circulo else None,
         "cor": "#%02x%02x%02x" % cor,
         "fundo_uniforme": uniforme >= 0.85,
         "largura_px": W, "altura_px": H,
@@ -80,15 +91,104 @@ def _analisar(caminho: str, mtime: float, tamanho: int) -> dict:
     }
 
 
+def _circulo(dpx, bbox, w, h):
+    """A arte é um círculo pronto? (contorno do conteúdo é uma circunferência que ocupa a imagem)"""
+    bw, bh = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    if abs(bw - bh) > 0.04 * max(bw, bh) or min(bw, bh) < 0.8 * min(w, h):
+        return None
+    cx, cy, r = (bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2, (bw + bh) / 4
+    # 1) a borda do círculo tem desenho em toda a volta (por setores: listras brancas não atrapalham)
+    setores, bons = 72, 0
+    for i in range(setores):
+        achou = False
+        for sub in range(12):
+            a = 2 * math.pi * (i + sub / 12) / setores
+            ca, sa = math.cos(a), math.sin(a)
+            for f in (0.99, 0.97, 0.95, 0.93):
+                x, y = int(cx + ca * r * f), int(cy + sa * r * f)
+                if 0 <= x < w and 0 <= y < h and dpx[x, y]:
+                    achou = True
+                    break
+            if achou:
+                break
+        bons += achou
+    if bons < 0.95 * setores:
+        return None
+    # 2) quase nada de conteúdo fora do círculo (um quadrado, por exemplo, tem os cantos para fora)
+    fora = 0
+    for y in range(bbox[1], bbox[3]):
+        for x in range(bbox[0], bbox[2]):
+            if dpx[x, y] and math.hypot(x + 0.5 - cx, y + 0.5 - cy) > r * 1.05:
+                fora += 1
+    if fora > 0.01 * math.pi * r * r:
+        return None
+    bons, raios = 1, 1
+    return (cx, cy, r) if bons >= 0.9 * raios else None
+
+
+def estendida(caminho, circulo_px, escala_mm_px, raio_total_mm, dpi_max=600):
+    """Imagem quadrada centrada no círculo da arte, com a borda continuada para fora até raio_total_mm.
+
+    Cada ponto fora do círculo pega a cor do mesmo raio, logo dentro da borda (listras, degradês e
+    molduras seguem para a sangria). Devolve (caminho do PNG, lado em mm). Fica guardada no cache."""
+    cx, cy, r = circulo_px
+    px_mm = min(1 / escala_mm_px, dpi_max / 25.4)            # resolução de saída (no máximo 600 dpi)
+    lado_mm = 2 * raio_total_mm
+    n = max(64, int(math.ceil(lado_mm * px_mm)))
+    st = os.stat(caminho)
+    chave = hashlib.sha1(f"{caminho}|{st.st_mtime}|{st.st_size}|{cx:.2f}|{cy:.2f}|{r:.2f}|"
+                         f"{escala_mm_px:.6f}|{raio_total_mm:.3f}|{n}".encode()).hexdigest()[:16]
+    destino = config.sub("cache") / f"redonda_{chave}.png"
+    if destino.exists():
+        return str(destino), lado_mm
+    with Image.open(caminho) as im:
+        im = _rgb(im)
+    r_in = r * 0.96                                          # logo dentro da borda (sem o serrilhado)
+    src_por_out = (lado_mm / n) / escala_mm_px               # pixels da original por pixel de saída
+
+    def fonte(u, v):
+        x, y = (u - n / 2) * src_por_out, (v - n / 2) * src_por_out
+        d = math.hypot(x, y)
+        if d > r_in:
+            x, y = x * r_in / d, y * r_in / d
+        return cx + x, cy + y
+
+    passo = 8
+    malha = []
+    for v in range(0, n, passo):
+        for u in range(0, n, passo):
+            u1, v1 = min(u + passo, n), min(v + passo, n)
+            q = fonte(u, v) + fonte(u, v1) + fonte(u1, v1) + fonte(u1, v)
+            malha.append(((u, v, u1, v1), q))
+    out = im.transform((n, n), Image.MESH, malha, resample=Image.BICUBIC)
+    tmp = destino.with_suffix(".tmp.png")
+    out.save(tmp, "PNG")
+    os.replace(tmp, destino)
+    return str(destino), lado_mm
+
+
 def analisar(caminho) -> dict:
     caminho = str(caminho)
     return _analisar(caminho, os.path.getmtime(caminho), os.path.getsize(caminho))
 
 
-def calcular(caminho, formato: str, corte_w_mm: float, corte_h_mm: float, margem_mm: float = MARGEM_MM) -> dict:
+def calcular(caminho, formato: str, corte_w_mm: float, corte_h_mm: float, margem_mm: float = MARGEM_MM,
+             sangria_mm: float = 1.0) -> dict:
     """Escala (mm por pixel) e deslocamento (mm, do centro da imagem ao centro do adesivo) para o conteúdo
     caber inteiro dentro do corte. dx positivo = direita, dy positivo = para baixo."""
     a = analisar(caminho)
+    if formato == "redondo" and a.get("circular"):
+        # arte redonda pronta: a borda do círculo vai na linha de corte (0,2 mm para fora) e a sangria
+        # continua o desenho da borda
+        cx, cy, r = a["circulo_px"]
+        raio_corte = min(corte_w_mm, corte_h_mm) / 2
+        escala = (raio_corte + 0.2) / r
+        img, lado = estendida(str(caminho), (cx, cy, r), escala, raio_corte + sangria_mm + 0.5)
+        return {
+            "escala_mm_px": escala, "largura_mm": lado, "altura_mm": lado, "dx_mm": 0.0, "dy_mm": 0.0,
+            "cor": a["cor"], "fundo_uniforme": a["fundo_uniforme"], "dpi": 25.4 / escala,
+            "redonda": True, "imagem": img,
+        }
     x0, y0, x1, y1 = a["caixa_px"]
     if formato == "redondo":
         raio_util = min(corte_w_mm, corte_h_mm) / 2 - margem_mm

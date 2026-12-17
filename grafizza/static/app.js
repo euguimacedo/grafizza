@@ -635,10 +635,17 @@ async function abrirEditor(id) {
   // padrão "auto": o conteúdo da arte entra inteiro dentro do corte; fundo e sangria com a cor de fundo da arte
   const padrao = { modo: "auto", encaixe: "cobrir", zoom: 1, dx: 0, dy: 0, cor: (i.ajuste || {}).cor || "#ffffff", cor_definida: false };
   ED.aj = i.ajuste && i.ajuste.editado ? Object.assign(padrao, i.ajuste) : padrao;
-  ED.auto = null;
+  ED.auto = null; ED.imgAuto = null;
   if (i.arte && i.arte.caminho && ED.gab) {
-    api(`/api/imagem/enquadrar?caminho=${encodeURIComponent(i.arte.caminho)}&formato=${ED.gab.formato}&largura=${ED.gab.corte_mm.largura}&altura=${ED.gab.corte_mm.altura}`)
-      .then((e) => { ED.auto = e; if (!ED.aj.cor_definida) { ED.aj.cor = e.cor; syncCampos(); } desenharAdesivo(); });
+    api(`/api/imagem/enquadrar?caminho=${encodeURIComponent(i.arte.caminho)}&formato=${ED.gab.formato}&largura=${ED.gab.corte_mm.largura}&altura=${ED.gab.corte_mm.altura}&sangria=${ED.gab.sangria_mm ?? 1}`)
+      .then((e) => {
+        ED.auto = e; if (!ED.aj.cor_definida) { ED.aj.cor = e.cor; syncCampos(); }
+        if (e.redonda) {   // arte redonda pronta: mostra a versão com a borda continuada na sangria
+          const im = new Image(); im.onload = () => { ED.imgAuto = im; desenharAdesivo(); };
+          im.src = `/api/imagem?original=1&caminho=${encodeURIComponent(e.imagem)}`;
+        }
+        desenharAdesivo();
+      });
   }
   $("#modal-titulo").textContent = `Pedido ${i.pedido} · ${fraseProduto(i)}`;
   $("#modal").hidden = false;
@@ -673,22 +680,26 @@ function desenharAdesivo() {
   if (a.modo === "cor" || a.modo === "auto") { c.fillStyle = corFundo; forma(cw + 2 * s, ch + 2 * s); c.fill(); }
   if (a.modo === "cor") forma(cw, ch); else forma(cw + 2 * s, ch + 2 * s);
   c.clip();
-  if (ED.img && (a.modo !== "auto" || auto)) {
-    const iw = ED.img.naturalWidth, ih = ED.img.naturalHeight;
+  const img = auto && ED.auto.redonda ? ED.imgAuto : ED.img;
+  if (img && (a.modo !== "auto" || auto)) {
+    let iw = img.naturalWidth, ih = img.naturalHeight;
     let k, ox = a.dx, oy = a.dy;
-    if (auto) { k = ED.auto.escala_mm_px * a.zoom; ox += ED.auto.dx_mm * a.zoom; oy += ED.auto.dy_mm * a.zoom; }
+    if (auto && ED.auto.redonda) k = (ED.auto.largura_mm / iw) * a.zoom;
+    else if (auto) { k = ED.auto.escala_mm_px * a.zoom; ox += ED.auto.dx_mm * a.zoom; oy += ED.auto.dy_mm * a.zoom; }
     else {
       const bw = a.modo === "preparada" ? cw + 2 * s : cw, bh = a.modo === "preparada" ? ch + 2 * s : ch;
       k = (a.encaixe === "cobrir" ? Math.max : Math.min)(bw / iw, bh / ih) * a.zoom;
     }
     const dw = iw * k * esc_, dh = ih * k * esc_;
-    c.drawImage(ED.img, cx + ox * esc_ - dw / 2, cy + oy * esc_ - dh / 2, dw, dh);
-    const dpi = iw / ((iw * k) / 25.4);
+    c.drawImage(img, cx + ox * esc_ - dw / 2, cy + oy * esc_ - dh / 2, dw, dh);
+    let dpi = iw / ((iw * k) / 25.4);
+    if (auto && ED.auto.redonda && ED.img) { iw = ED.img.naturalWidth; ih = ED.img.naturalHeight; dpi = ED.auto.dpi / a.zoom; }
     // resolução da arte no tamanho impresso: sempre visível; abaixo de 300 dpi pede a original ao cliente
     const d = Math.round(dpi), px = `${iw}×${ih} px`;
     $("#folha-info").innerHTML = d < 300
       ? `· <span class="st erro">⚠ Arte ${px} · ≈ ${d} dpi: pequena, pode sair borrada. Peça a imagem original ao cliente.</span>`
       : `· <span class="st ${d < 450 ? "atencao" : "ok"}" title="Resolução da arte no tamanho em que vai ser impressa">Arte ${px} · ≈ ${d} dpi${d < 450 ? " (aceitável)" : " (boa)"}</span>`;
+    if (auto && ED.auto.redonda) $("#folha-info").innerHTML += ` <span class="st info" title="A arte já veio redonda: a borda dela fica na linha de corte e o desenho da borda continua na sangria, sem filete branco">◯ Arte redonda: borda no corte, sangria continuada</span>`;
   }
   c.restore();
   c.setLineDash([5, 4]); c.strokeStyle = "red"; c.lineWidth = 1; forma(cw, ch); c.stroke(); c.setLineDash([]);

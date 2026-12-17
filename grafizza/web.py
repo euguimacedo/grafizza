@@ -288,7 +288,8 @@ def imagem_enquadrar():
     from . import enquadrar
     p = _caminho_imagem()
     return jsonify(enquadrar.calcular(p, request.args.get("formato", "quadrado"),
-                                      float(request.args.get("largura", 40)), float(request.args.get("altura", 40))))
+                                      float(request.args.get("largura", 40)), float(request.args.get("altura", 40)),
+                                      sangria_mm=float(request.args.get("sangria", 1))))
 
 
 @app.get("/api/imagem/info")
