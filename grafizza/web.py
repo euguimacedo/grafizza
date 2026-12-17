@@ -357,6 +357,21 @@ def tarefa(tid):
     return jsonify(t)
 
 
+@app.get("/api/senha-apagar")
+def senha_apagar_estado():
+    return jsonify({"definida": L.senha_definida()})
+
+
+@app.post("/api/lotes/<lid>/geracoes/apagar")
+def apagar_geracao(lid):
+    d = request.get_json() or {}
+    try:
+        L.apagar_geracao(lid, d.get("pasta", ""), d.get("senha", ""))
+    except PermissionError as e:
+        return jsonify({"erro": str(e)}), 403
+    return jsonify(L.analisar(_lote(lid)))
+
+
 @app.get("/api/arquivo")
 def arquivo():
     p = Path(request.args.get("caminho", ""))

@@ -220,6 +220,17 @@ def test_regerar_preserva_resultados_anteriores(dados):
     assert Path(r1["pasta"], "lista_producao.xlsx").exists() and Path(r2["pasta"], "lista_producao.xlsx").exists()
     assert len(L.carregar(lote["id"])["geracoes"]) == 2
 
+    # apagar uma geração pede a senha (criada na primeira vez); senha errada não apaga nada
+    assert not L.senha_definida()
+    L.definir_senha("teste123")
+    assert "teste123" not in str(L.store.carregar_config())
+    with pytest.raises(PermissionError):
+        L.apagar_geracao(lote["id"], r1["pasta"], "errada")
+    assert Path(r1["pasta"]).exists()
+    L.apagar_geracao(lote["id"], r1["pasta"], "teste123")
+    assert not Path(r1["pasta"]).exists() and Path(r2["pasta"]).exists()
+    assert [g["pasta"] for g in L.carregar(lote["id"])["geracoes"]] == [r2["pasta"]]
+
 
 # 7 -------------------------------------------------------------------------
 def test_pagina_sra3_exata_retrato_e_paisagem(dados):

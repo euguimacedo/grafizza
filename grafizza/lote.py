@@ -1,5 +1,9 @@
 """Lotes de produção: itens, pendências, plano de folhas e geração em lote."""
 import csv
+import hashlib
+import hmac
+import os
+import shutil
 import datetime as _dt
 import re
 import threading
@@ -488,3 +492,55 @@ def _lista_pdf(caminho, linhas, lote, ignorados):
             el.append(Paragraph(f"Pedido {it['pedido']} — {it.get('sku', '')}: " + "; ".join(a["pendencias"]),
                                 est["Normal"]))
     doc.build(el)
+
+
+# Senha que confirma apagar uma geração. Fica só no computador (dados/config.json), como resumo
+# PBKDF2-SHA256 com sal: a senha nunca é gravada nem vai para o repositório.
+def senha_definida() -> bool:
+    return bool(store.carregar_config().get("senha_apagar"))
+
+
+def _resumo(senha, sal) -> str:
+    return hashlib.pbkdf2_hmac("sha256", str(senha or "").encode(), bytes.fromhex(sal), 300000).hex()
+
+
+def definir_senha(senha):
+    """Primeira vez: grava a senha (só o resumo). Depois disso não pode ser trocada por aqui."""
+    if senha_definida():
+        raise PermissionError("A senha já foi criada.")
+    if len(str(senha or "")) < 4:
+        raise ValueError("A senha precisa ter pelo menos 4 caracteres.")
+    sal = os.urandom(16).hex()
+    store.atualizar_config(senha_apagar={"sal": sal, "hash": _resumo(senha, sal)})
+
+
+def senha_confere(senha) -> bool:
+    ref = store.carregar_config().get("senha_apagar")
+    return bool(ref) and hmac.compare_digest(_resumo(senha, ref["sal"]), ref["hash"])
+
+
+def apagar_geracao(lote_id, pasta, senha) -> dict:
+    """Apaga uma geração anterior: tira do histórico e apaga a pasta dos PDFs (só dentro da pasta de saída)."""
+    if not senha_definida():
+        definir_senha(senha)
+    elif not senha_confere(senha):
+        raise PermissionError("Senha incorreta. Nada foi apagado.")
+    lote = carregar(lote_id)
+    if not lote:
+        raise KeyError(lote_id)
+    ger = [g for g in lote.get("geracoes", []) if g.get("pasta") == pasta]
+    if not ger:
+        raise ValueError("Essa geração não está neste lote.")
+    alvo = Path(pasta).resolve()
+    raiz = config.pasta_saida().resolve()
+    try:
+        alvo.relative_to(raiz)
+    except ValueError:
+        raise ValueError("Pasta fora da pasta de saída: não apago.") from None
+    if alvo == raiz or len(alvo.relative_to(raiz).parts) < 2:
+        raise ValueError("Pasta inesperada: não apago.")
+    if alvo.exists():
+        shutil.rmtree(alvo)
+    lote["geracoes"] = [g for g in lote["geracoes"] if g.get("pasta") != pasta]
+    salvar(lote)
+    return lote

@@ -487,8 +487,46 @@ function renderGerar() {
   const bg = $("#btn-gerar"); if (bg) bg.addEventListener("click", gerarLote);
   ligarReimprimir(el);
   const hist = (S.lote.geracoes || []).slice().reverse();
-  $("#historico").innerHTML = hist.length ? `<ul class="lista-simples">${hist.map((g) => `<li><div style="flex:1"><b>${esc(new Date(g.data).toLocaleString("pt-BR"))}</b> · ${g.reposicao ? `🔁 reposição · ${esc(g.reposicao)}` : plural(g.gerados, "PDF", "PDFs")}</div><button class="mini" data-abrir="${esc(g.pasta)}">Abrir pasta</button></li>`).join("")}</ul>` : `<p class="dica">Nenhuma ainda.</p>`;
+  $("#historico").innerHTML = hist.length ? `<ul class="lista-simples">${hist.map((g) => `<li><div style="flex:1"><b>${esc(new Date(g.data).toLocaleString("pt-BR"))}</b> · ${g.reposicao ? `🔁 reposição · ${esc(g.reposicao)}` : plural(g.gerados, "PDF", "PDFs")}</div><button class="mini" data-abrir="${esc(g.pasta)}">Abrir pasta</button><button class="mini perigo" data-apagar="${esc(g.pasta)}" data-quando="${esc(new Date(g.data).toLocaleString("pt-BR"))}">Apagar</button></li>`).join("")}</ul>` : `<p class="dica">Nenhuma ainda.</p>`;
   $$("#historico [data-abrir]").forEach((b) => b.addEventListener("click", () => abrirPasta(b.dataset.abrir)));
+  $$("#historico [data-apagar]").forEach((b) => b.addEventListener("click", () => apagarGeracao(b.dataset.apagar, b.dataset.quando)));
+}
+/* Apagar uma geração anterior: pede a senha de confirmação */
+function pedirSenha(texto, criar) {
+  return new Promise((ok) => {
+    const fundo = document.createElement("div");
+    fundo.className = "senha-fundo";
+    fundo.innerHTML = `<form class="senha-caixa"><h3>Apagar geração</h3><p>${texto}</p>
+      ${criar ? `<p class="dica">É a primeira vez: <b>crie a senha</b> que vai confirmar as próximas exclusões. Ela fica guardada só neste computador.</p>` : ""}
+      <label>${criar ? "Nova senha" : "Senha"} <input type="password" autocomplete="off" required></label>
+      ${criar ? `<label>Repita a senha <input type="password" autocomplete="off" required></label>` : ""}
+      <p class="erro-senha" hidden></p>
+      <div class="linha"><button type="submit" class="perigo">Apagar</button><button type="button" data-cancelar>Cancelar</button></div></form>`;
+    const fim = (v) => { fundo.remove(); ok(v); };
+    const campos = fundo.querySelectorAll("input");
+    fundo.querySelector("form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (criar && campos[0].value !== campos[1].value) {
+        const m = fundo.querySelector(".erro-senha"); m.textContent = "As duas senhas estão diferentes."; m.hidden = false; return;
+      }
+      fim(campos[0].value);
+    });
+    fundo.querySelector("[data-cancelar]").addEventListener("click", () => fim(null));
+    fundo.addEventListener("keydown", (e) => { if (e.key === "Escape") fim(null); });
+    document.body.appendChild(fundo);
+    campos[0].focus();
+  });
+}
+async function apagarGeracao(pasta, quando) {
+  const est = await tenta(() => api("/api/senha-apagar"));
+  if (!est) return;
+  const senha = await pedirSenha(`Os PDFs gerados em <b>${esc(quando)}</b> serão apagados do computador.${est.definida ? " Digite a senha para confirmar." : ""}`, !est.definida);
+  if (senha === null) return;
+  const r = await tenta(() => api(`/api/lotes/${S.lote.id}/geracoes/apagar`, { method: "POST", json: { pasta, senha } }));
+  if (!r) return;
+  if ($("#resultado-gerar").dataset.pasta === pasta) $("#resultado-gerar").innerHTML = "";
+  aviso("Geração apagada.");
+  setLote(r);
 }
 /* Fila de impressão: agrupa por tamanho (3x3, 4x4...), formato e arquivo de corte, na ordem em que vai imprimir */
 function gruposDeImpressao(itens) {
@@ -547,6 +585,7 @@ async function gerarLote() {
 function mostrarResultado(r) {
   const grupos = {}; r.linhas.forEach((l) => ((grupos[String(l.grupo).padStart(3, "0")] ||= []).push(l)));
   const arq = (n) => `/api/arquivo?caminho=${encodeURIComponent(r.pasta + (r.pasta.includes("\\") ? "\\" : "/") + n)}`;
+  $("#resultado-gerar").dataset.pasta = r.pasta;
   $("#resultado-gerar").innerHTML = `
     <div class="sucesso"><h2>✓ Pronto! ${plural(r.gerados, "PDF gerado", "PDFs gerados")}</h2>
       <p>Os PDFs estão em pastas numeradas, uma por tamanho. Imprima a <b>100% (tamanho real)</b> na Konica tudo da pasta 1, corte com o arquivo indicado, depois a pasta 2, e assim por diante.</p>
