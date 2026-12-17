@@ -30,8 +30,29 @@ def listar() -> list:
     return out
 
 
+def nome_canal(it, canal_planilha="", upseller=False) -> str:
+    """Canal do pedido: coluna "Plataformas" do UpSeller, tipo da planilha ou formato do número do pedido."""
+    from .importacao import canal_pelo_pedido
+    upseller = upseller or canal_planilha == "UpSeller"
+    plat = it.get("plataforma") or canal_pelo_pedido(it.get("pedido"))
+    if plat:
+        return f"{plat} (UpSeller)" if upseller else plat
+    return canal_planilha or ("UpSeller" if upseller else "")
+
+
+def _completar_canais(lote):
+    """Lotes antigos (de antes da coluna Canal): descobre o canal de cada item."""
+    mapa = " ".join((lote.get("mapeamento") or {}).values()).lower()
+    upseller = "pedido da plataforma" in mapa or "upseller" in (lote.get("arquivo_origem") or "").lower()
+    for it in lote.get("itens", []):
+        if not it.get("canal"):
+            it["canal"] = nome_canal(it, upseller=upseller)
+    return lote
+
+
 def carregar(lid):
-    return store.ler_json(_arq(lid))
+    l = store.ler_json(_arq(lid))
+    return _completar_canais(l) if l else l
 
 
 def salvar(lote):
@@ -99,9 +120,7 @@ def importar_varios(entradas, nome=None) -> dict:
                 continue
             vistos.setdefault(chave, nome_arq)
             # canal de verdade: pela coluna "Plataformas" (UpSeller) ou pelo tipo da planilha
-            canal = e.get("canal") or ""
-            plat = it.get("plataforma", "")
-            it["canal"] = f"{plat} (UpSeller)" if plat and canal == "UpSeller" else (plat or canal)
+            it["canal"] = nome_canal(it, e.get("canal") or "")
             it["arquivo"] = nome_arq
             itens.append(it)
         guardar_mapeamento(e["mapeamento"])

@@ -66,6 +66,18 @@ _ASSINATURAS = {
 }
 
 
+def canal_pelo_pedido(pedido) -> str:
+    """Reconhece o canal pelo formato do número do pedido (quando a planilha não diz)."""
+    p = re.sub(r"[\s#]", "", str(pedido or "")).upper()
+    if re.fullmatch(r"\d{6}[A-Z0-9]{8}", p) and re.search(r"[A-Z]", p):
+        return "Shopee"            # ex.: 2612150BXN198N (AAMMDD + 8 letras/números)
+    if re.fullmatch(r"[57]\d{17}", p):
+        return "TikTok Shop"       # 18 dígitos, começa com 5 ou 7
+    if re.fullmatch(r"2000\d{9,14}", p):
+        return "Mercado Livre"     # começa com 2000
+    return ""
+
+
 def detectar_canal(cabecalhos) -> str:
     norm = [normalizar_texto(c) for c in cabecalhos]
     pontos = {canal: sum(1 for a in sinais if any(a in n for n in norm)) for canal, sinais in _ASSINATURAS.items()}

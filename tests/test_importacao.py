@@ -247,3 +247,16 @@ def test_sku_da_variacao_e_nunca_o_principal(dados):
     assert m["sku"] == "Nº de referência do SKU principal"
     m = importacao.sugerir_mapeamento(["Order ID", "SKU ID", "Seller SKU", "Quantity"])
     assert m["sku"] == "Seller SKU"
+
+
+def test_canal_pelo_numero_do_pedido(dados):
+    from grafizza.importacao import canal_pelo_pedido
+    from grafizza import lote as L
+    assert canal_pelo_pedido("2612150BXN198N") == "Shopee"
+    assert canal_pelo_pedido("578123456789012345") == "TikTok Shop"
+    assert canal_pelo_pedido("#2000012345678901") == "Mercado Livre"
+    assert canal_pelo_pedido("PED-001") == ""
+    # lote antigo, importado do UpSeller antes de existir a coluna Canal
+    lote = L.criar([{"id": "a1", "linha": 2, "pedido": "2612150BXN198N", "sku": "X", "variacao": "", "kits": 1}],
+                   mapeamento={"pedido": "Nº de Pedido da Plataforma", "sku": "SKU", "quantidade": "Qtd."})
+    assert L.carregar(lote["id"])["itens"][0]["canal"] == "Shopee (UpSeller)"
