@@ -487,7 +487,15 @@ def gab_conferir_plt(gid):
     from . import plt
     g = gab.carregar(gid) or abort(404)
     f = request.files["arquivo"]
-    texto = f.read().decode("latin-1", errors="ignore")
+    bruto = f.read()
+    # alguns programas do Windows gravam o PLT em UTF-16 (um byte zero entre cada letra)
+    if bruto[:2] in (b"\xff\xfe", b"\xfe\xff") or bruto[:200].count(b"\x00") > 20:
+        try:
+            texto = bruto.decode("utf-16")
+        except UnicodeDecodeError:
+            texto = bruto.replace(b"\x00", b"").decode("latin-1", errors="ignore")
+    else:
+        texto = bruto.decode("latin-1", errors="ignore")
     r = plt.conferir(texto, g, Path(f.filename or "").name)
     g["plt_conferencia"] = {"arquivo": Path(f.filename or "").name, "data": _dt.datetime.now().isoformat(timespec="seconds"),
                             "ok": r["ok"], "resumo": r["resumo"], "itens": r["itens"]}

@@ -676,3 +676,23 @@ def test_nome_do_plt_de_outro_tamanho_gera_alerta(dados):
     assert not any("indica" in e for e in certo)
     sem_tamanho = gabaritos.validar(gabaritos.normalizar({**base, "plt": "redondo_pequeno.PLT"}))["erros"]
     assert not any("indica" in e for e in sem_tamanho)
+
+
+def test_plt_em_outros_formatos_e_ilegivel_nao_trava(dados):
+    """DMPL (U/D) e HPGL sem ';' são lidos; arquivo que não dá para ler só avisa, não bloqueia."""
+    from grafizza import plt, referencia, gabaritos
+    ref = dados / "corel_fmt.pdf"
+    centros = _pdf_corel(ref, "redondo")
+    r = referencia.ler(ref)
+    g = {"nome": "3x3", "formato": "redondo", "corte_mm": {"largura": 30, "altura": 30}, "posicoes": r["posicoes"],
+         "legenda": None, "plt": "X.PLT"}
+    hpgl = _plt(centros)
+    sem_ponto_virgula = hpgl.replace(";", "")
+    assert plt.conferir(sem_ponto_virgula, g, "X.PLT")["ok"]
+    dmpl = hpgl.replace("IN;SP1;", "").replace("PU", "U").replace("PD", "D").replace(";", " ")
+    assert plt.conferir(dmpl, g, "X.PLT")["ok"]
+    il = plt.conferir("\x00\x01lixo binario sem comandos", g, "X.PLT")
+    assert il["ok"] is None and il["ilegivel"]
+    v = gabaritos.validar(gabaritos.normalizar({**g, "pagina": {"largura_mm": 320, "altura_mm": 450},
+                                                "plt_conferencia": {"ok": None, "arquivo": "X.PLT"}}))
+    assert not any("NÃO confere" in e for e in v["erros"]) and any("Não consegui ler" in a for a in v["avisos"])

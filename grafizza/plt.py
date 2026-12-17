@@ -59,6 +59,39 @@ def ler_hpgl(texto: str):
     return tracados
 
 
+def ler_dmpl_gpgl(texto: str):
+    """Formatos de outras plotters: DMPL/Roland (U x,y = sobe, D x,y = desce) e GPGL/Graphtec (M = move, D = desenha)."""
+    tracados, atual = [], []
+    for m in re.finditer(r"([UDMH])\s*(-?\d+(?:\.\d+)?(?:[\s,]+-?\d+(?:\.\d+)?)*)", texto.upper()):
+        cmd = m.group(1)
+        nums = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", m.group(2))]
+        pontos = list(zip(nums[0::2], nums[1::2]))
+        if not pontos:
+            continue
+        if cmd in ("U", "M", "H"):
+            if len(atual) > 1:
+                tracados.append(atual)
+            atual = [pontos[-1]]
+        else:
+            if not atual:
+                atual = [pontos[0]]
+            atual += pontos
+    if len(atual) > 1:
+        tracados.append(atual)
+    return tracados
+
+
+def ler_tracados(texto: str):
+    """Lê o PLT em HPGL (o mais comum) e, se não achar traçados, tenta DMPL/GPGL."""
+    # HPGL às vezes vem sem ';' entre os comandos (ex.: PU0,0PD10,10): separa pelos nomes dos comandos
+    normal = re.sub(r"(?<![A-Z])(PU|PD|PA|PR|IN|SP|VS|FS|LT|CI)", r";\1", texto.upper())
+    t = ler_hpgl(normal)
+    if t:
+        return t, "HPGL"
+    t = ler_dmpl_gpgl(texto)
+    return t, ("DMPL/GPGL" if t else "")
+
+
 def _caixa(pontos):
     xs, ys = [p[0] for p in pontos], [p[1] for p in pontos]
     return min(xs), min(ys), max(xs), max(ys)
@@ -117,13 +150,16 @@ def _melhor_encaixe(molde_pts, plt_pts):
 def conferir(texto_plt: str, molde: dict, nome_arquivo: str = "") -> dict:
     """Compara o PLT com o molde. Devolve {'ok': bool, 'itens': [(ok, frase), ...], 'resumo': str}."""
     itens = []
-    tracados = ler_hpgl(texto_plt)
+    tracados, formato_arq = ler_tracados(texto_plt)
     cw, ch = molde["corte_mm"]["largura"], molde["corte_mm"]["altura"]
     formato = molde["formato"]
     n_molde = len(molde["posicoes"])
     if not tracados:
-        return {"ok": False, "itens": [(False, "O arquivo não parece um PLT (nenhum traçado de corte encontrado).")],
-                "resumo": "Arquivo de corte ilegível"}
+        # não conseguir ler NÃO é o mesmo que "não confere": não trava a produção, só avisa
+        return {"ok": None, "ilegivel": True,
+                "itens": [(False, "Não consegui ler este PLT: o formato do arquivo é diferente do esperado. "
+                                  "Isso não significa que ele esteja errado; envie o arquivo ao suporte para ajustar a leitura.")],
+                "resumo": "Não consegui ler o PLT"}
 
     # escala: 40 unidades por mm é o padrão HPGL; tenta outras se o tamanho não bater
     escolha = None

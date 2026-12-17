@@ -763,14 +763,14 @@ async function carregarGabaritos() {
     <b>${esc(g.nome)}</b> <span class="tag ${st[g.status]}">${({ demonstracao: "exemplo", em_validacao: "em teste", validado: "validado" })[g.status] || g.status}</span><br>
     <small>${g.capacidade} posições · ${g.corte_mm.largura}×${g.corte_mm.altura} mm ${g.formato} · ${g.tipo}</small><br><span class="plt">${esc(g.plt || "sem PLT")}</span>
     ${g.validacao.erros.length ? `<span class="tag erro">${g.validacao.erros.length} erro(s)</span>` : ""}
-    ${g.status === "demonstracao" ? "" : g.plt_conferencia ? (g.plt_conferencia.ok ? `<span class="tag ok">✂ PLT conferido</span>` : `<span class="tag erro">✂ PLT não confere</span>`) : `<span class="tag pend">✂ PLT não conferido</span>`}</div>`).join("");
+    ${g.status === "demonstracao" ? "" : g.plt_conferencia ? (g.plt_conferencia.ok ? `<span class="tag ok">✂ PLT conferido</span>` : g.plt_conferencia.ok === null ? `<span class="tag pend">✂ PLT não lido</span>` : `<span class="tag erro">✂ PLT não confere</span>`) : `<span class="tag pend">✂ PLT não conferido</span>`}</div>`).join("");
   $$(".gab-item").forEach((d) => d.addEventListener("click", () => { S.gabAtual = d.dataset.id; carregarGabaritos(); }));
   const g = S.gabaritos.find((x) => x.id === S.gabAtual);
   if (g || !$("#form-gab").innerHTML) formGab(g || null);
 }
 function resultadoPlt(c) {
   const quando = c.data ? new Date(c.data).toLocaleString("pt-BR") : "";
-  return `<p class="st ${c.ok ? "ok" : "erro"}">${c.ok ? "✓" : "⚠"} ${esc(c.resumo)} <small>· ${esc(c.arquivo || "")} · ${esc(quando)}</small></p>
+  return `<p class="st ${c.ok ? "ok" : c.ok === null ? "atencao" : "erro"}">${c.ok ? "✓" : "⚠"} ${esc(c.resumo)} <small>· ${esc(c.arquivo || "")} · ${esc(quando)}</small></p>
     <ul class="lista-ok">${(c.itens || []).map(([ok, t]) => `<li class="${ok ? "" : "avisos"}">${ok ? "✓" : "⚠"} ${esc(t)}</li>`).join("")}</ul>`;
 }
 function formGab(g) {
@@ -877,7 +877,7 @@ function formGab(g) {
     const fd = new FormData(); fd.append("arquivo", f);
     const r = await tenta(() => api(`/api/gabaritos/${g.id}/conferir-plt`, { method: "POST", body: fd }));
     if (!r) return;
-    aviso(r.ok ? "✓ O PLT confere com o molde." : "⚠ O PLT NÃO confere com o molde. Veja os detalhes.", !r.ok);
+    aviso(r.ok ? "✓ O PLT confere com o molde." : r.ok === null ? "⚠ Não consegui ler este PLT (formato diferente). A produção não fica travada." : "⚠ O PLT NÃO confere com o molde. Veja os detalhes.", r.ok === false);
     S.gabAtual = g.id; $("#form-gab").innerHTML = ""; carregarGabaritos();
   });
   if (g) {

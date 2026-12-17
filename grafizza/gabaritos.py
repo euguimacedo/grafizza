@@ -248,6 +248,8 @@ def validar(g: dict) -> dict:
     if g.get("status") != "demonstracao":
         if not conf:
             avisos.append("Arquivo de corte (PLT) ainda não conferido com o molde.")
+        elif conf.get("ok") is None:
+            avisos.append(f"Não consegui ler o arquivo de corte {conf.get('arquivo', '')} para conferir.")
         elif not conf.get("ok"):
             erros.append(f"O arquivo de corte {conf.get('arquivo', '')} NÃO confere com o molde.")
     if g.get("status") == "demonstracao":
