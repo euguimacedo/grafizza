@@ -27,6 +27,21 @@ function aviso(msg, erro = false) {
 }
 async function tenta(fn) { try { return await fn(); } catch (e) { aviso(e.message, true); } }
 
+/* Selo do canal nas cores de cada marketplace: "Shopee (UpSeller)" = laranja + azul */
+function classeCanal(nome) {
+  const n = nome.toLowerCase();
+  if (n.includes("shopee")) return "shopee";
+  if (n.includes("mercado")) return "ml";
+  if (n.includes("tiktok")) return "tiktok";
+  if (n.includes("upseller")) return "upseller";
+  return "";
+}
+function seloCanal(canal) {
+  const m = String(canal).match(/^(.*?)\s*\((UpSeller)\)\s*$/i);
+  const nome = m ? m[1] : String(canal);
+  const via = m ? `<span class="canal-via">UpSeller</span>` : "";
+  return `<span class="canal canal-${classeCanal(nome)}">${esc(nome)}${via}</span>`;
+}
 /* Frase simples do produto: "3×3 cm · Redondo · 100 un." */
 function fraseProduto(i) {
   const partes = [i.tamanho_mm ? cm(i.tamanho_mm) : null, i.formato ? cap(i.formato) : null, i.unidades ? `${fmt(i.unidades)} un.` : null].filter(Boolean);
@@ -54,7 +69,7 @@ function fmtValor(v) {
 }
 function fraseConferencia(i) {
   const partes = [];
-  if (i.canal) partes.push(`<span class="canal">${esc(i.canal)}</span>`);
+  if (i.canal) partes.push(seloCanal(i.canal));
   if (i.cliente) partes.push(`👤 ${esc(i.cliente)}`);
   if (i.data_pedido) partes.push(`🕒 ${esc(fmtData(i.data_pedido))}`);
   if (i.valor) partes.push(`💲 ${esc(fmtValor(i.valor))}`);
@@ -140,7 +155,7 @@ function renderPrevias() {
       const opc = (campo) => `<select data-campo="${campo}"><option value="">— não usar —</option>${p.cabecalhos.map((c) =>
         `<option ${p.mapeamento[campo] === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>`;
       return `<div class="bloco-previa" data-i="${i}">
-        <div class="bloco-topo"><h3>📄 ${esc(p.nome_arquivo)} ${p.canal ? `<span class="st info">${esc(p.canal)}</span>` : ""}</h3>
+        <div class="bloco-topo"><h3>📄 ${esc(p.nome_arquivo)} ${p.canal ? seloCanal(p.canal) : ""}</h3>
           <button class="link" data-remover-planilha>tirar</button></div>
         <div class="leitura"></div>
         <details class="det-colunas" ${Object.keys(p.mapeamento).length < 2 ? "open" : ""}><summary class="dica">As informações saíram erradas? Ajustar colunas desta planilha</summary>
@@ -478,7 +493,7 @@ function renderGerar() {
         <div class="grupo-fila-cab"><b>${k + 1}. ${esc(g.titulo)}</b><span class="corte-info">${esc(g.plt)}</span><span>${plural(g.folhas, "folha", "folhas")}</span></div>
         <ul class="lista-simples">${g.itens.map((i) => `<li><input type="checkbox" class="g-sel" value="${i.id}" checked>
         ${i.arte && i.arte.caminho ? `<img src="${imgUrl(i.arte.caminho, 120)}" style="width:44px;height:44px;object-fit:contain;border-radius:8px;border:1px solid var(--linha)">` : ""}
-        <div style="flex:1"><b>Pedido ${esc(i.pedido)}</b><br><small>${esc(fraseProduto(i))}${i.canal ? " · " + esc(i.canal) : ""}${i.cliente ? " · " + esc(i.cliente) : ""}</small></div>
+        <div style="flex:1"><b>Pedido ${esc(i.pedido)}</b><br><small>${esc(fraseProduto(i))}${i.canal ? " · " + seloCanal(i.canal) : ""}${i.cliente ? " · " + esc(i.cliente) : ""}</small></div>
         <div style="text-align:right"><b>${plural(i.plano.n_folhas, "folha", "folhas")}</b></div>
         ${(S.lote.geracoes || []).length ? `<button class="mini" data-reimp="${i.id}" data-total="${i.plano.n_folhas}" title="Reimprimir uma folha que deu problema">Reimprimir folha</button>` : ""}</li>`).join("")}</ul></div>`).join("")}
       <p class="dica">A impressão segue essa ordem: um tamanho de cada vez, para trocar o gabarito de corte uma vez só por tamanho.</p>

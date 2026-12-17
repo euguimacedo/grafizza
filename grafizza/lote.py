@@ -455,6 +455,46 @@ def _lista_xlsx(caminho, linhas, lote):
     wb.save(caminho)
 
 
+CORES_CANAL = {  # fundo, texto (cores de cada marketplace)
+    "shopee": ("#EE4D2D", "#FFFFFF"), "mercado": ("#FFE600", "#2D3277"),
+    "tiktok": ("#000000", "#FFFFFF"), "upseller": ("#1F6BFF", "#FFFFFF"),
+}
+
+
+def _cor_canal(nome):
+    n = nome.lower()
+    return next((v for k, v in CORES_CANAL.items() if k in n), None)
+
+
+def _selo_canal(canal, estilo):
+    """Célula do canal na lista em PDF: "Shopee (UpSeller)" vira um selo laranja + um azul."""
+    from reportlab.lib import colors
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.platypus import Paragraph, Table, TableStyle
+    m = re.match(r"^(.*?)\s*\((UpSeller)\)\s*$", canal, re.I)
+    partes = [m.group(1), "UpSeller"] if m else [canal]
+    cores = [_cor_canal(p) for p in partes]
+    if not canal or not cores[0]:
+        return Paragraph(canal, estilo)
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+    # um selo por linha: o canal em cima e, se veio pelo UpSeller, o selo azul embaixo
+    linhas_t, est = [], []
+    for i, (p, (fundo, cor)) in enumerate(zip(partes, cores)):
+        tam = 7 if i else 8
+        st = ParagraphStyle(f"c{i}", parent=estilo, fontName="Helvetica-Bold", textColor=colors.HexColor(cor),
+                            fontSize=tam, leading=tam + 1.5, wordWrap=None)
+        larg = stringWidth(p, "Helvetica-Bold", tam) + 9
+        sub = Table([[Paragraph(p, st)]], colWidths=[larg], hAlign="LEFT")
+        sub.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), colors.HexColor(fundo)),
+                                 ("LEFTPADDING", (0, 0), (-1, -1), 4.5), ("RIGHTPADDING", (0, 0), (-1, -1), 4.5),
+                                 ("TOPPADDING", (0, 0), (-1, -1), 1), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5)]))
+        linhas_t.append([sub])
+    t = Table(linhas_t, hAlign="LEFT")
+    t.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                           ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 1.5)]))
+    return t
+
+
 def _lista_pdf(caminho, linhas, lote, ignorados):
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4, landscape
@@ -486,7 +526,7 @@ def _lista_pdf(caminho, linhas, lote, ignorados):
             pdf_txt = l["pdf"].split("/")[-1] + (" *" if l["varios_plts"] else "")
             dados.append([Paragraph(pdf_txt, cel), Paragraph(str(l["paginas"]), cel), Paragraph(str(l["folhas_neste_plt"]), cel),
                           Paragraph(str(l["pedido"]), cel), Paragraph(str(l["sku"] or ""), cel),
-                          Paragraph(str(l.get("canal") or ""), txt),
+                          _selo_canal(l.get("canal") or "", txt),
                           Paragraph(pdfgen.fmt_int(l["qtd_pedida"]), num), Paragraph(pdfgen.fmt_int(l["qtd_impressa"]), num),
                           Paragraph(pdfgen.fmt_int(l["extras"]), num)])
         t = Table(dados, repeatRows=1, colWidths=larguras)
