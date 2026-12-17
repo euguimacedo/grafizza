@@ -198,13 +198,14 @@ small { color: var(--suave); }
 .bloco-previa { border: 1px solid var(--linha); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
 .bloco-topo { display: flex; justify-content: space-between; align-items: center; } .bloco-topo h3 { margin: 0 0 6px; }
 .lista-colunas { max-height: 420px; overflow: auto; border: 1px solid var(--linha); border-radius: 10px; }
-.canal { display: inline-flex; align-items: center; gap: 5px; background: var(--tinta); color: var(--turq); padding: 1px 3px 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 800; line-height: 18px; white-space: nowrap; vertical-align: middle; }
-.canal:not(:has(.canal-via)) { padding-right: 9px; }
+.canal { display: inline-flex; align-items: stretch; overflow: hidden; background: var(--tinta); color: var(--turq); border-radius: 999px; font-size: 12px; font-weight: 800; line-height: 18px; white-space: nowrap; vertical-align: middle; }
+.canal-nome { padding: 0 8px; }
 .canal-shopee { background: #EE4D2D; color: #fff; }
 .canal-ml { background: #FFE600; color: #2D3277; }
-.canal-tiktok { background: #000; color: #fff; box-shadow: -2px 0 0 #25F4EE, 2px 0 0 #FE2C55; }
+.canal-tiktok { background: #000; color: #fff; }
+.canal-tiktok .canal-nome { box-shadow: inset 0 -2px 0 #25F4EE, inset 0 2px 0 #FE2C55; }
 .canal-upseller { background: #1F6BFF; color: #fff; }
-.canal-via { background: #1F6BFF; color: #fff; border-radius: 999px; padding: 0 7px; font-size: 11px; }
+.canal-via { background: #1F6BFF; color: #fff; padding: 0 8px; font-size: 11px; display: flex; align-items: center; }
 .grupo-fila { border: 1px solid var(--linha); border-radius: 12px; margin-bottom: 12px; overflow: hidden; }
 .grupo-fila-cab { display: flex; gap: 14px; align-items: center; background: var(--turq-claro); padding: 10px 14px; } .grupo-fila-cab b { flex: 1; color: var(--tinta); }
 .grupo-fila ul { padding: 0 14px; }

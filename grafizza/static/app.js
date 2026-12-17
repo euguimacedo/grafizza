@@ -40,7 +40,7 @@ function seloCanal(canal) {
   const m = String(canal).match(/^(.*?)\s*\((UpSeller)\)\s*$/i);
   const nome = m ? m[1] : String(canal);
   const via = m ? `<span class="canal-via">UpSeller</span>` : "";
-  return `<span class="canal canal-${classeCanal(nome)}">${esc(nome)}${via}</span>`;
+  return `<span class="canal canal-${classeCanal(nome)}"><span class="canal-nome">${esc(nome)}</span>${via}</span>`;
 }
 /* Frase simples do produto: "3×3 cm · Redondo · 100 un." */
 function fraseProduto(i) {
