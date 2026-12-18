@@ -23,6 +23,7 @@ from . import config, store
 
 DPI_ALVO = 600
 MODELO = Path(__file__).resolve().parent / "modelos" / "realesr-general-x4v3.onnx"
+DPI_BASTA_IA = 550         # arte com isso ou mais no tamanho impresso não precisa da IA (a impressão usa 600 dpi)
 LADO_MAX_IA = 1600          # acima disso a arte já é grande: a IA só deixaria o arquivo enorme
 TAREFAS: dict = {}
 

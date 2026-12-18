@@ -638,7 +638,7 @@ async function abrirEditor(id) {
   // padrão "auto": o conteúdo da arte entra inteiro dentro do corte; fundo e sangria com a cor de fundo da arte
   const padrao = { modo: "auto", encaixe: "cobrir", zoom: 1, dx: 0, dy: 0, cor: (i.ajuste || {}).cor || "#ffffff", cor_definida: false };
   ED.aj = i.ajuste && i.ajuste.editado ? Object.assign(padrao, i.ajuste) : padrao;
-  ED.auto = null; ED.prontos = [];
+  ED.auto = null; ED.prontos = []; ED.dpi = 0;
   if (i.arte && i.arte.caminho && ED.gab) {
     ED.prontos.push(api(`/api/imagem/enquadrar?caminho=${encodeURIComponent(i.arte.caminho)}&formato=${ED.gab.formato}&largura=${ED.gab.corte_mm.largura}&altura=${ED.gab.corte_mm.altura}&sangria=${ED.gab.sangria_mm ?? 1}`)
       .then((e) => {
@@ -669,18 +669,25 @@ function mostrarMelhorar() {
   $("#melhorar-caixa").hidden = !a.caminho;
   $("#btn-voltar-original").hidden = !a.original;
   $("#btn-melhorar").hidden = !!a.original;
-  $("#btn-melhorar").disabled = false;
-  $("#melhorar-estado").textContent = a.original ? "Usando a arte melhorada pela IA." : "";
+  // a IA só ajuda abaixo de ~550 dpi: acima disso a impressão (600 dpi) não mostra diferença e só demora
+  const basta = !a.original && ED.dpi >= 550;
+  $("#btn-melhorar").disabled = basta;
+  $("#btn-melhorar").title = basta ? `Esta arte já tem ≈ ${Math.round(ED.dpi)} dpi: não precisa melhorar (a impressão usa 600 dpi).`
+    : "A IA amplia 4x, limpa a compressão do chat e redesenha letras e linhas. Você compara antes de usar.";
+  if (!$("#melhorar-estado").dataset.rodando)
+    $("#melhorar-estado").textContent = a.original ? "Usando a arte melhorada pela IA." : basta ? `✓ Arte com boa resolução (≈ ${Math.round(ED.dpi)} dpi): não precisa melhorar.` : "";
 }
 $("#btn-melhorar").addEventListener("click", async () => {
   const i = ED.item; if (!i || !i.arte || !i.arte.caminho) return;
   $("#btn-melhorar").disabled = true;
-  const r = await tenta(() => api("/api/imagem/melhorar", { method: "POST", json: { caminho: i.arte.caminho } }));
+  const r = await tenta(() => api("/api/imagem/melhorar", { method: "POST", json: { caminho: i.arte.caminho, dpi: ED.dpi || 0 } }));
   if (!r) { $("#btn-melhorar").disabled = false; return; }
+  $("#melhorar-estado").dataset.rodando = "1";
   const passo = async () => {
     const t = await tenta(() => api(`/api/imagem/melhorar/${r.tarefa}`));
-    if (!t) { mostrarMelhorar(); return; }
+    if (!t) { delete $("#melhorar-estado").dataset.rodando; mostrarMelhorar(); return; }
     if (t.status === "rodando") { $("#melhorar-estado").textContent = `${t.msg}${t.pct ? ` ${t.pct}%` : ""}`; setTimeout(passo, 700); return; }
+    delete $("#melhorar-estado").dataset.rodando;
     if (t.status === "erro") { aviso(t.msg, true); mostrarMelhorar(); return; }
     $("#melhorar-estado").textContent = "";
     $("#btn-melhorar").disabled = false;
@@ -788,6 +795,7 @@ function desenharAdesivo() {
     const dw = iw * k * esc_, dh = ih * k * esc_;
     c.drawImage(img, cx + ox * esc_ - dw / 2, cy + oy * esc_ - dh / 2, dw, dh);
     const dpi = iw / ((iw * k) / 25.4);
+    ED.dpi = dpi; mostrarMelhorar();
     // resolução da arte no tamanho impresso: sempre visível; abaixo de 300 dpi pede a original ao cliente
     const d = Math.round(dpi), px = `${iw}×${ih} px`;
     $("#folha-info").innerHTML = d < 300

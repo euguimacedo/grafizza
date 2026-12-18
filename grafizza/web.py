@@ -242,10 +242,14 @@ def item_arte(lid, iid):
 @app.post("/api/imagem/melhorar")
 def imagem_melhorar():
     """Melhorar arte com IA (em segundo plano). Devolve o id da tarefa."""
-    c = (request.get_json() or {}).get("caminho", "")
-    p = Path(c)
+    d = request.get_json() or {}
+    p = Path(d.get("caminho", ""))
     if p.suffix.lower() not in artes.EXTENSOES or not p.exists():
         raise ValueError("Arte não encontrada.")
+    dpi = float(d.get("dpi") or 0)
+    if dpi >= melhorar.DPI_BASTA_IA:
+        raise ValueError(f"Esta arte já tem ≈ {round(dpi)} dpi no tamanho impresso: a impressão usa 600 dpi, "
+                         "então a IA não deixaria o adesivo melhor (só demoraria). Pode usar a arte como está.")
     return jsonify({"tarefa": melhorar.iniciar(str(p))})
 
 
