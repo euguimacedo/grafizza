@@ -58,21 +58,15 @@ def _arte_redonda(caminho, n=480):
     return str(caminho)
 
 
-def test_arte_redonda_pronta_borda_no_corte_e_sangria_continuada(dados):
-    from PIL import Image
+def test_arte_redonda_pronta_cobre_corte_e_sangria(dados):
     from grafizza import enquadrar
     a = _arte_redonda(dados / "redonda.png")
-    assert enquadrar.analisar(a)["circular"]
+    an = enquadrar.analisar(a)
+    assert an["circular"]
     e = enquadrar.calcular(a, "redondo", 30, 30, sangria_mm=1)
-    assert e["redonda"] and abs(e["dx_mm"]) < 1e-9 and e["largura_mm"] == 33.0
-    im = Image.open(e["imagem"]).convert("RGB")
-    n = im.size[0]
-    ppm = n / e["largura_mm"]
-    # na sangria (raio 15,5 mm) não pode haver branco em toda a volta: as listras continuam
-    import math
-    cores = [im.getpixel((int(n / 2 + 15.5 * ppm * math.cos(t / 100 * 2 * math.pi)),
-                          int(n / 2 + 15.5 * ppm * math.sin(t / 100 * 2 * math.pi)))) for t in range(100)]
-    assert sum(1 for c in cores if c[1] < 100) > 30
+    # o círculo da arte (raio em px x escala) cobre o corte (15 mm) e a sangria (1 mm)
+    assert e["redonda"] and abs(an["circulo_px"][2] * e["escala_mm_px"] - 16.0) < 1e-6
+    assert abs(e["dx_mm"]) < 0.2 and abs(e["dy_mm"]) < 0.2
     # quadrado no adesivo quadrado e arte com texto não usam a versão redonda
     assert not enquadrar.calcular(a, "quadrado", 30, 30).get("redonda")
     q = Image.new("RGB", (600, 600), "white")

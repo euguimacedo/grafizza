@@ -255,3 +255,6 @@ button.perigo:hover { background: #fdecea; }
 .pasta-caixa { width: min(560px, 100%); }
 .pasta-opcoes { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 14px; }
 .pasta-opcoes button { text-align: left; }
+#folha-info { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-style: normal; }
+#folha-info .st { white-space: normal; }
+.st.arte-redonda { background: var(--turq-claro); color: #04756c; }
