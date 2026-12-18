@@ -107,6 +107,7 @@ def test_ajustes_validados_padrao_e_salvar(tmp_path, monkeypatch):
     assert any("Konica" in s["titulo"] for s in d["secoes"]) and d["atualizado_em"] is None
     corte = next(s for s in d["secoes"] if "CameraCut" in s["titulo"])
     item = next(i for i in corte["itens"] if i["ajuste"] == "Blade Offset")
+    assert item["valor"] == "0,35 mm"
     item["valor"] = "0,30 mm"
     corte["itens"].append({"ajuste": "", "valor": "", "obs": ""})      # linha vazia some ao salvar
     s = V.salvar(d)
@@ -114,3 +115,25 @@ def test_ajustes_validados_padrao_e_salvar(tmp_path, monkeypatch):
     corte2 = next(x for x in V.carregar()["secoes"] if "CameraCut" in x["titulo"])
     assert next(i for i in corte2["itens"] if i["ajuste"] == "Blade Offset")["valor"] == "0,30 mm"
     assert all(i["ajuste"] or i["valor"] for i in corte2["itens"])
+
+
+
+def test_ajustes_validados_novidades_nao_apagam_o_que_o_operador_escreveu(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAFIZZA_DADOS", str(tmp_path / "dados"))
+    from grafizza import ajustes_validados as V, store
+    # caderno salvo na versão 1: Blade Offset a preencher, OverCut escrito pelo operador, uma linha própria
+    antigo = {"versao_padrao": 1, "atualizado_em": "2026-12-18T10:00:00", "secoes": [
+        {"titulo": "Corte: CameraCut (Send to Cutter, a maçã vermelha)", "itens": [
+            {"ajuste": "Blade Offset", "valor": "?", "obs": "Preencher com o valor que deu certo"},
+            {"ajuste": "OverCut", "valor": "0,10 mm", "obs": "meu teste"},
+            {"ajuste": "Minha anotação", "valor": "x", "obs": ""}]}]}
+    store.gravar_json(V._arquivo(), antigo)
+    d = V.carregar()
+    corte = next(s for s in d["secoes"] if "CameraCut" in s["titulo"])
+    val = {i["ajuste"]: i["valor"] for i in corte["itens"]}
+    assert val["Blade Offset"] == "0,35 mm"          # preenchido pelo modelo
+    assert val["OverCut"] == "0,10 mm"               # o que o operador escreveu fica
+    assert val["Minha anotação"] == "x"
+    assert "Turn knife" in val                       # linha nova incluída
+    assert any("Auto Fill" in s["titulo"] for s in d["secoes"])   # parte nova incluída
+    assert V.carregar()["versao_padrao"] == V.PADRAO_VERSAO
