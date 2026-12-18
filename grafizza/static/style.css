@@ -273,3 +273,15 @@ button.perigo:hover { background: #fdecea; }
 #btn-conta-gotas { display: inline-flex; align-items: center; gap: 6px; }
 #btn-conta-gotas img { width: 18px; height: 18px; }
 #btn-conta-gotas.ativo { background: var(--turq); border-color: var(--turq); }
+
+.orig-linha { display: flex; gap: 14px; align-items: center; }
+.orig-quadro { flex: 1 1 auto; min-width: 0; }
+#cv-original { display: block; width: 100%; height: 240px; touch-action: none; cursor: grab;
+  background: repeating-conic-gradient(#f1f3f5 0 25%, #fff 0 50%) 0 0/16px 16px; }
+.orig-zoom { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.orig-zoom button { padding: 3px 10px; font-size: 13px; }
+.orig-cor { flex: 0 0 170px; display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--linha); border-radius: 12px; background: #fafbfc; }
+.orig-cor .linha { gap: 6px; }
+.orig-cor input[type=text] { width: 84px; }
+.orig-cor button { justify-content: center; }
+.orig-cor .dica { margin: 0; font-size: 12px; }

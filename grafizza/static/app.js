@@ -650,7 +650,7 @@ async function abrirEditor(id) {
   ED.img = null;
   if (i.arte && i.arte.caminho) {
     const im = new Image();
-    ED.prontos.push(new Promise((ok) => { im.onload = () => { ED.img = im; desenharOriginal(); desenharAdesivo(); ok(); }; im.onerror = ok; }));
+    ED.prontos.push(new Promise((ok) => { im.onload = () => { ED.img = im; ED.imgPx = null; zoomOriginalInteira(); desenharAdesivo(); ok(); }; im.onerror = ok; }));
     im.src = `/api/imagem?original=1&caminho=${encodeURIComponent(i.arte.caminho)}`;
     api(`/api/imagem/info?caminho=${encodeURIComponent(i.arte.caminho)}`).then((inf) => {
       ED.info = inf; $("#info-img").textContent = `${inf.largura_px} × ${inf.altura_px} px · ${inf.formato} · ${inf.tamanho_arquivo < 1048576 ? Math.max(1, Math.round(inf.tamanho_arquivo / 1024)) + " KB" : (inf.tamanho_arquivo / 1048576).toFixed(1).replace(".", ",") + " MB"}`;
@@ -745,7 +745,7 @@ $("#cmp-usar").addEventListener("click", async () => {
 });
 function syncCampos() {
   const usaCor = ED.aj.modo !== "preparada";   // a cor de fundo vale no automático e no "cor lisa"
-  [$("#aj-cor"), $("#btn-conta-gotas")].forEach((el) => { el.closest("label").style.visibility = usaCor ? "" : "hidden"; });
+  $("#orig-cor").style.visibility = usaCor ? "" : "hidden";
   $("#aj-encaixe").closest("label").style.visibility = ED.aj.modo === "auto" ? "hidden" : "";
   $("#aj-modo").value = ED.aj.modo; $("#aj-encaixe").value = ED.aj.encaixe; $("#aj-cor").value = ED.aj.cor; $("#aj-cor-txt").value = ED.aj.cor;
   $("#aj-zoom").value = ED.aj.zoom; $("#aj-dx").value = (+ED.aj.dx).toFixed(1); $("#aj-dy").value = (+ED.aj.dy).toFixed(1);
@@ -787,16 +787,69 @@ function desenharAdesivo() {
   c.fillStyle = "#555"; c.font = "11px sans-serif";
   c.fillText(`corte ${cw}×${ch} mm · sangria ${cw + 2 * s}×${ch + 2 * s} mm`, 8, cv.height - 8);
 }
-function desenharOriginal() {
-  const cv = $("#cv-original"), c = cv.getContext("2d"); c.clearRect(0, 0, cv.width, cv.height);
-  if (!ED.img) return;
-  const k = Math.min(cv.width / ED.img.naturalWidth, cv.height / ED.img.naturalHeight);
-  ED.origK = k; c.drawImage(ED.img, 0, 0, ED.img.naturalWidth * k, ED.img.naturalHeight * k);
+/* Imagem do cliente: zoom com a rodinha (só com o mouse em cima), arrastar move; o conta-gotas pega a cor
+   exata do pixel da imagem original (não da tela), então ampliar não muda a cor escolhida */
+const OR = { z: 1, x: 0, y: 0 };
+function prepararOriginal() {
+  const cv = $("#cv-original"), dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth || 340, h = cv.clientHeight || 240;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  return { cv, w, h, dpr };
 }
-$("#cv-original").addEventListener("click", (e) => {
-  if (!ED.gotas || !ED.img) return;
-  const r = e.target.getBoundingClientRect();
-  const px = $("#cv-original").getContext("2d").getImageData(Math.floor(e.clientX - r.left), Math.floor(e.clientY - r.top), 1, 1).data;
+function baseOriginal(w, h) { return Math.min(w / ED.img.naturalWidth, h / ED.img.naturalHeight); }
+function zoomOriginalInteira() {
+  if (!ED.img) return;
+  const { w, h } = prepararOriginal(), k = baseOriginal(w, h);
+  OR.z = 1; OR.x = (w - ED.img.naturalWidth * k) / 2; OR.y = (h - ED.img.naturalHeight * k) / 2;
+  desenharOriginal();
+}
+function desenharOriginal() {
+  const { cv, w, h, dpr } = prepararOriginal(), c = cv.getContext("2d");
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height);
+  if (!ED.img) return;
+  const k = baseOriginal(w, h) * OR.z;
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // ampliando muito, mostra os pixels nítidos (sem borrar) para escolher a cor com precisão
+  c.imageSmoothingEnabled = k * dpr < 3; c.imageSmoothingQuality = "high";
+  c.drawImage(ED.img, OR.x, OR.y, ED.img.naturalWidth * k, ED.img.naturalHeight * k);
+  $("#or-nivel").textContent = `${Math.round(OR.z * 100)}%`;
+}
+function zoomOriginalEm(px, py, novo) {
+  if (!ED.img) return;
+  novo = Math.max(1, Math.min(40, novo));
+  if (novo === 1) return zoomOriginalInteira();
+  OR.x = px - (px - OR.x) * (novo / OR.z); OR.y = py - (py - OR.y) * (novo / OR.z); OR.z = novo;
+  desenharOriginal();
+}
+$("#cv-original").addEventListener("wheel", (e) => {
+  if (!ED.img) return;
+  e.preventDefault();   // só amplia com o mouse em cima do quadro (fora dele a página rola normalmente)
+  const r = e.currentTarget.getBoundingClientRect();
+  zoomOriginalEm(e.clientX - r.left, e.clientY - r.top, OR.z * (e.deltaY < 0 ? 1.25 : 0.8));
+}, { passive: false });
+$("#or-mais").addEventListener("click", () => { const { w, h } = prepararOriginal(); zoomOriginalEm(w / 2, h / 2, OR.z * 1.5); });
+$("#or-menos").addEventListener("click", () => { const { w, h } = prepararOriginal(); zoomOriginalEm(w / 2, h / 2, OR.z / 1.5); });
+$("#or-ajustar").addEventListener("click", zoomOriginalInteira);
+let orArraste = null;
+$("#cv-original").addEventListener("pointerdown", (e) => {
+  orArraste = { x0: e.clientX, y0: e.clientY, ox: OR.x, oy: OR.y, moveu: false };
+  e.currentTarget.setPointerCapture(e.pointerId);
+});
+$("#cv-original").addEventListener("pointermove", (e) => {
+  if (!orArraste || OR.z === 1) return;
+  const dx = e.clientX - orArraste.x0, dy = e.clientY - orArraste.y0;
+  if (Math.abs(dx) + Math.abs(dy) > 3) orArraste.moveu = true;
+  if (orArraste.moveu) { OR.x = orArraste.ox + dx; OR.y = orArraste.oy + dy; desenharOriginal(); }
+});
+$("#cv-original").addEventListener("pointerup", (e) => {
+  const a = orArraste; orArraste = null;
+  if (!a || a.moveu || !ED.gotas || !ED.img) return;
+  // pixel da imagem original sob o mouse
+  const r = e.currentTarget.getBoundingClientRect(), { w, h } = prepararOriginal(), k = baseOriginal(w, h) * OR.z;
+  const ix = Math.floor((e.clientX - r.left - OR.x) / k), iy = Math.floor((e.clientY - r.top - OR.y) / k);
+  if (ix < 0 || iy < 0 || ix >= ED.img.naturalWidth || iy >= ED.img.naturalHeight) return;
+  if (!ED.imgPx) { const o = document.createElement("canvas"); o.width = ED.img.naturalWidth; o.height = ED.img.naturalHeight; o.getContext("2d").drawImage(ED.img, 0, 0); ED.imgPx = o.getContext("2d"); }
+  const px = ED.imgPx.getImageData(ix, iy, 1, 1).data;
   if (px[3] === 0) return;
   ED.aj.cor = "#" + [px[0], px[1], px[2]].map((v) => v.toString(16).padStart(2, "0")).join("");
   ED.aj.cor_definida = true; ED.gotas = false; $("#cv-original").classList.remove("gotas"); $("#btn-conta-gotas").classList.remove("ativo"); $("#dica-conta-gotas").hidden = true;

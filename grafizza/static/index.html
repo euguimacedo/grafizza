@@ -218,15 +218,24 @@
             <select id="aj-modo"><option value="auto">Automático: tudo dentro do corte (padrão)</option><option value="preparada">Arte cobre até a sangria</option><option value="cor">Arte no corte + sangria de cor lisa</option></select></label>
           <label>Encaixe
             <select id="aj-encaixe"><option value="cobrir">Preencher o adesivo (padrão)</option><option value="conter">Mostrar a arte inteira</option></select></label>
-          <label>Cor do fundo
-            <span class="linha"><input type="color" id="aj-cor"><input type="text" id="aj-cor-txt" size="8"></span></label>
-          <label>&nbsp;<span class="linha"><button id="btn-conta-gotas" type="button"><img src="/static/img/conta-gotas.svg" alt="">Conta-gotas</button><button id="btn-cor-borda" type="button">Cor da borda</button></span></label>
           <label>Tamanho da arte <input type="range" id="aj-zoom" min="0.2" max="3" step="0.01"></label>
           <label>Posição (mm) <span class="linha"><input type="number" id="aj-dx" step="0.1" style="width:64px"><input type="number" id="aj-dy" step="0.1" style="width:64px"><button type="button" id="aj-centro">Centralizar</button></span></label>
         </div>
         <div id="cv-original-caixa"><h4>Imagem do cliente <small id="info-img"></small></h4>
-          <canvas id="cv-original" width="340" height="200"></canvas>
-          <p class="dica" id="dica-conta-gotas" hidden>Clique na imagem para pegar a cor.</p></div>
+          <div class="orig-linha">
+            <div class="orig-quadro">
+              <canvas id="cv-original" title="Rodinha do mouse amplia · arrastar move"></canvas>
+              <div class="orig-zoom"><button type="button" id="or-menos">−</button><span id="or-nivel">100%</span><button type="button" id="or-mais">+</button><button type="button" id="or-ajustar">Inteira</button></div>
+            </div>
+            <div class="orig-cor" id="orig-cor">
+              <b>Cor do fundo</b>
+              <span class="linha"><input type="color" id="aj-cor"><input type="text" id="aj-cor-txt" size="8"></span>
+              <button id="btn-conta-gotas" type="button"><img src="/static/img/conta-gotas.svg" alt="">Conta-gotas</button>
+              <button id="btn-cor-borda" type="button">Cor da borda</button>
+              <p class="dica">Pinta a sangria.</p>
+            </div>
+          </div>
+          <p class="dica" id="dica-conta-gotas" hidden>Clique na imagem para pegar a cor. Use a rodinha do mouse sobre ela para ampliar e escolher com precisão.</p></div>
         <div id="melhorar-caixa" class="linha" hidden>
           <button id="btn-melhorar" title="A IA amplia 4x, limpa a compressão do chat e redesenha letras e linhas. Você compara antes de usar.">✨ Melhorar arte</button>
           <button id="btn-voltar-original" hidden>↩ Voltar à arte original</button>
