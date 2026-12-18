@@ -1,8 +1,8 @@
-"""Abrir uma pasta no Windows Explorer já na frente e maximizada.
+"""Abrir uma pasta no Windows Explorer já na frente.
 
 O Windows não deixa um programa em segundo plano (o servidor do Grafizza) jogar uma janela para a frente:
 ela só pisca na barra de tarefas. Aqui a pasta é aberta, a janela do Explorer é localizada pelo título e
-trazida para a frente (com o "toque" da tecla Alt, que libera a troca de foco) e maximizada.
+trazida para a frente (com o "toque" da tecla Alt, que libera a troca de foco), no tamanho normal.
 """
 import os
 import subprocess
@@ -78,10 +78,10 @@ def _trazer_para_frente(p: str, antes: set) -> None:
                 break
         if not alvo:
             return
-        SW_MAXIMIZE, VK_MENU, KEYUP = 3, 0x12, 0x0002
+        SW_RESTORE, VK_MENU, KEYUP = 9, 0x12, 0x0002
         user32.keybd_event(VK_MENU, 0, 0, 0)         # o "toque" no Alt libera a troca de foco
         user32.keybd_event(VK_MENU, 0, KEYUP, 0)
-        user32.ShowWindow(alvo, SW_MAXIMIZE)
+        user32.ShowWindow(alvo, SW_RESTORE)        # tamanho normal de janela (sem maximizar)
         user32.SetForegroundWindow(alvo)
         user32.BringWindowToTop(alvo)
     except Exception:  # noqa: BLE001
