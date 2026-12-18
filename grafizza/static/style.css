@@ -347,3 +347,23 @@ button.perigo:hover { background: #fdecea; }
 #lupa canvas { width: 200px; height: 200px; display: block; }
 #btn-lupa.ativo { background: var(--turq); border-color: var(--turq); }
 #cv-adesivo.com-lupa { cursor: zoom-in; }
+
+/* Ajustes validados */
+.val-secao h3 { margin: 0 0 8px; }
+.val-tabela { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
+.val-tabela th { text-align: left; font-size: 12.5px; color: var(--suave); padding: 6px 8px; border-bottom: 2px solid var(--linha); }
+.val-tabela td { padding: 7px 8px; border-bottom: 1px solid var(--linha); vertical-align: top; }
+.val-tabela td:first-child { width: 34%; font-weight: 700; }
+.val-tabela td.val-valor { width: 30%; font-weight: 800; color: var(--tinta); }
+.val-tabela td.dica { font-size: 13px; }
+.val-tabela input { width: 100%; }
+.val-tabela input.val-pend { border-color: #f5b84a; background: #fff8eb; }
+.val-titulo { flex: 1; font-weight: 800; font-size: 16px; }
+.val-salvar { position: sticky; bottom: 0; background: var(--fundo, #f5f6f8); padding: 10px 0; }
+@media print {
+  body.imprimindo-validados header, body.imprimindo-validados .aba:not(#aba-validados), body.imprimindo-validados .val-acoes,
+  body.imprimindo-validados #aviso { display: none !important; }
+  body.imprimindo-validados #aba-validados { display: block !important; }
+  body.imprimindo-validados .cartao { box-shadow: none; border: 1px solid #ccc; break-inside: avoid; }
+}
+.val-salvar[hidden], .val-acoes [hidden] { display: none !important; }

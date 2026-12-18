@@ -26,6 +26,7 @@
       <div id="menu-lista" hidden>
         <button data-aba="gabaritos">Moldes de folha (gabaritos)</button>
         <button data-aba="skus">Catálogo de produtos</button>
+        <button data-aba="validados">Ajustes validados</button>
         <button data-aba="registro">Registro de produção</button>
         <button id="btn-pasta-pdfs">Pasta dos PDFs</button>
         <hr>
@@ -136,6 +137,16 @@
 </section>
 
 <!-- CATÁLOGO ---------------------------------------------------------------->
+<section id="aba-validados" class="aba">
+  <div class="titulo-etapa"><div><h1>Ajustes validados</h1>
+    <p>As configurações que funcionam. Se um dia mexer para testar, volte aqui para deixar tudo como estava.</p></div>
+    <div class="linha val-acoes"><button id="val-editar">✏️ Editar</button><button id="val-imprimir">🖨 Imprimir</button></div></div>
+  <p id="val-info" class="dica"></p>
+  <div id="val-secoes"></div>
+  <div class="linha val-salvar" hidden><button id="val-nova-secao">+ Nova parte</button>
+    <span style="flex:1"></span><button id="val-cancelar">Cancelar</button><button id="val-salvar" class="primario">Salvar ajustes</button></div>
+</section>
+
 <section id="aba-registro" class="aba">
   <div class="titulo-etapa"><div><h1>Registro de produção</h1>
     <p>Tudo o que foi gerado, reimpresso ou apagado, dia a dia. O registro não pode ser apagado pelo programa.</p></div></div>

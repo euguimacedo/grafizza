@@ -440,6 +440,18 @@ def tarefa(tid):
     return jsonify(t)
 
 
+@app.get("/api/ajustes-validados")
+def validados_get():
+    from . import ajustes_validados
+    return jsonify(ajustes_validados.carregar())
+
+
+@app.put("/api/ajustes-validados")
+def validados_put():
+    from . import ajustes_validados
+    return jsonify(ajustes_validados.salvar(request.get_json() or {}))
+
+
 @app.get("/api/registro")
 def registro_get():
     L.preencher_registro_antigo()

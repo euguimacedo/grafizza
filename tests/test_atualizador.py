@@ -98,3 +98,19 @@ def test_atalho_desatualizado_quando_o_icone_muda(tmp_path):
     assert A.atalho_desatualizado(tmp_path) is False         # já está em dia
     ico.write_bytes(b"icone v2")
     assert A.atalho_desatualizado(tmp_path) is True          # ícone mudou -> recriar
+
+
+def test_ajustes_validados_padrao_e_salvar(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAFIZZA_DADOS", str(tmp_path / "dados"))
+    from grafizza import ajustes_validados as V
+    d = V.carregar()
+    assert any("Konica" in s["titulo"] for s in d["secoes"]) and d["atualizado_em"] is None
+    corte = next(s for s in d["secoes"] if "CameraCut" in s["titulo"])
+    item = next(i for i in corte["itens"] if i["ajuste"] == "Blade Offset")
+    item["valor"] = "0,30 mm"
+    corte["itens"].append({"ajuste": "", "valor": "", "obs": ""})      # linha vazia some ao salvar
+    s = V.salvar(d)
+    assert s["atualizado_em"]
+    corte2 = next(x for x in V.carregar()["secoes"] if "CameraCut" in x["titulo"])
+    assert next(i for i in corte2["itens"] if i["ajuste"] == "Blade Offset")["valor"] == "0,30 mm"
+    assert all(i["ajuste"] or i["valor"] for i in corte2["itens"])

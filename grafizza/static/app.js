@@ -90,6 +90,7 @@ function abrirAba(nome) {
   if (nome === "gabaritos") carregarGabaritos();
   if (nome === "skus") carregarSkus();
   if (nome === "registro") carregarRegistro();
+  if (nome === "validados") carregarValidados();
   if (nome === "importar") carregarLotes();
 }
 $$("nav button, #menu-lista button[data-aba]").forEach((b) => b.addEventListener("click", () => {
@@ -1390,3 +1391,47 @@ document.addEventListener("click", async (e) => {
     else window.open(a.href, "_blank");
   } catch { window.open(a.href, "_blank"); }
 });
+
+/* Ajustes validados: caderno com as configurações que funcionam (editável e imprimível) */
+const VAL = { dados: null, editando: false };
+async function carregarValidados() {
+  const d = await tenta(() => api("/api/ajustes-validados"));
+  if (!d) return;
+  VAL.dados = d; VAL.editando = false; renderValidados();
+}
+const pendente = (v) => !v || v.trim().startsWith("?");
+function renderValidados() {
+  const d = VAL.dados, ed = VAL.editando;
+  const faltam = d.secoes.reduce((t, s) => t + s.itens.filter((i) => pendente(i.valor)).length, 0);
+  $("#val-info").innerHTML = (d.atualizado_em ? `Atualizado em <b>${esc(new Date(d.atualizado_em).toLocaleString("pt-BR"))}</b>.` : "Preenchido com o que foi validado nos testes.")
+    + (faltam ? ` <span class="st atencao">${faltam} ${faltam === 1 ? "valor a preencher" : "valores a preencher"}</span>` : "");
+  $("#val-editar").hidden = ed; $("#val-imprimir").hidden = ed;
+  $(".val-salvar").hidden = !ed;
+  $("#val-secoes").innerHTML = d.secoes.map((s, si) => `<div class="cartao val-secao">
+    ${ed ? `<div class="linha"><input class="val-titulo" data-s="${si}" value="${esc(s.titulo)}"><button class="mini perigo" data-del-secao="${si}" title="Apagar esta parte">Apagar parte</button></div>`
+      : `<h3>${esc(s.titulo)}</h3>`}
+    <table class="val-tabela"><thead><tr><th>Ajuste</th><th>Valor que funciona</th><th>Observação</th>${ed ? "<th></th>" : ""}</tr></thead><tbody>
+    ${s.itens.map((i, ii) => ed
+      ? `<tr><td><input data-s="${si}" data-i="${ii}" data-c="ajuste" value="${esc(i.ajuste)}"></td>
+          <td><input data-s="${si}" data-i="${ii}" data-c="valor" value="${esc(i.valor)}" class="${pendente(i.valor) ? "val-pend" : ""}" placeholder="a preencher"></td>
+          <td><input data-s="${si}" data-i="${ii}" data-c="obs" value="${esc(i.obs)}"></td>
+          <td><button class="mini" data-del="${si}:${ii}" title="Apagar linha">✕</button></td></tr>`
+      : `<tr><td>${esc(i.ajuste)}</td><td class="val-valor">${pendente(i.valor) ? `<span class="st atencao">a preencher</span>` : esc(i.valor)}</td><td class="dica">${esc(i.obs)}</td></tr>`).join("")}
+    </tbody></table>
+    ${ed ? `<button class="mini" data-add="${si}">+ Linha</button>` : ""}</div>`).join("");
+  if (!ed) return;
+  $$("#val-secoes input[data-c]").forEach((x) => x.addEventListener("input", () => { d.secoes[+x.dataset.s].itens[+x.dataset.i][x.dataset.c] = x.value; if (x.dataset.c === "valor") x.classList.toggle("val-pend", pendente(x.value)); }));
+  $$("#val-secoes .val-titulo").forEach((x) => x.addEventListener("input", () => { d.secoes[+x.dataset.s].titulo = x.value; }));
+  $$("#val-secoes [data-add]").forEach((b) => b.addEventListener("click", () => { d.secoes[+b.dataset.add].itens.push({ ajuste: "", valor: "", obs: "" }); renderValidados(); }));
+  $$("#val-secoes [data-del]").forEach((b) => b.addEventListener("click", () => { const [si, ii] = b.dataset.del.split(":").map(Number); d.secoes[si].itens.splice(ii, 1); renderValidados(); }));
+  $$("#val-secoes [data-del-secao]").forEach((b) => b.addEventListener("click", () => { if (confirm("Apagar esta parte inteira?")) { d.secoes.splice(+b.dataset.delSecao, 1); renderValidados(); } }));
+}
+$("#val-editar").addEventListener("click", () => { VAL.copia = JSON.stringify(VAL.dados); VAL.editando = true; renderValidados(); });
+$("#val-cancelar").addEventListener("click", () => { VAL.dados = JSON.parse(VAL.copia); VAL.editando = false; renderValidados(); });
+$("#val-nova-secao").addEventListener("click", () => { VAL.dados.secoes.push({ titulo: "Nova parte", itens: [{ ajuste: "", valor: "", obs: "" }] }); renderValidados(); });
+$("#val-salvar").addEventListener("click", async () => {
+  const d = await tenta(() => api("/api/ajustes-validados", { method: "PUT", json: VAL.dados }));
+  if (!d) return;
+  VAL.dados = d; VAL.editando = false; renderValidados(); aviso("✓ Ajustes validados salvos.");
+});
+$("#val-imprimir").addEventListener("click", () => { document.body.classList.add("imprimindo-validados"); window.print(); setTimeout(() => document.body.classList.remove("imprimindo-validados"), 500); });
