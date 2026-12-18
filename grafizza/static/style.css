@@ -367,3 +367,12 @@ button.perigo:hover { background: #fdecea; }
   body.imprimindo-validados .cartao { box-shadow: none; border: 1px solid #ccc; break-inside: avoid; }
 }
 .val-salvar[hidden], .val-acoes [hidden] { display: none !important; }
+
+.passos-cartao { margin-top: 18px; }
+.passos-cartao h2 { margin: 0; }
+.lista-passos { list-style: none; margin: 10px 0; padding: 0; }
+.lista-passos li { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--linha); }
+.lista-passos li label { flex: 1; display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.lista-passos li input { margin-top: 4px; }
+.lista-passos li.feito span { text-decoration: line-through; color: var(--suave); }
+.mini-opcao { font-size: 13px; color: var(--suave); display: flex; gap: 6px; align-items: center; }

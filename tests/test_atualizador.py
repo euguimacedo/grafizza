@@ -148,3 +148,15 @@ def test_ajustes_validados_perfil_plotter_2(tmp_path, monkeypatch):
     assert all(V._pendente(i["valor"]) for i in p2["itens"][1:])      # tudo a validar
     eq = next(s for s in d["secoes"] if s["titulo"] == "Equipamentos")
     assert any("Hybrid Dual Head" in i["valor"] for i in eq["itens"])
+
+
+def test_proximos_passos(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAFIZZA_DADOS", str(tmp_path / "dados"))
+    from grafizza import proximos_passos as P
+    itens = P.carregar()
+    assert itens[0]["texto"].startswith("⭐ IMPORTANTE: folha compartilhada") and not itens[0]["feito"]
+    itens[1]["feito"] = True
+    itens.append({"texto": "  ", "feito": False})          # vazio some
+    s = P.salvar(itens)
+    assert len(s) == len(itens) - 1 and s[1]["feito"] and s[1]["feito_em"]
+    assert P.carregar()[1]["feito"]

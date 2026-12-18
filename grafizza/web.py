@@ -440,6 +440,18 @@ def tarefa(tid):
     return jsonify(t)
 
 
+@app.get("/api/proximos-passos")
+def passos_get():
+    from . import proximos_passos
+    return jsonify(proximos_passos.carregar())
+
+
+@app.put("/api/proximos-passos")
+def passos_put():
+    from . import proximos_passos
+    return jsonify(proximos_passos.salvar(request.get_json() or []))
+
+
 @app.get("/api/ajustes-validados")
 def validados_get():
     from . import ajustes_validados

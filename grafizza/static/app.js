@@ -231,7 +231,39 @@ async function atualizarLeitura(i) {
   btn.disabled = !prontas || !total;
   btn.textContent = `Importar ${plural(total, "pedido", "pedidos")}${S.previas.length > 1 ? ` de ${S.previas.length} planilhas` : ""}`;
 }
+/* Próximos passos (lembretes na tela inicial) */
+const PASSOS = { itens: [] };
+async function carregarPassos() {
+  const r = await tenta(() => api("/api/proximos-passos"));
+  if (r) { PASSOS.itens = r; renderPassos(); }
+}
+function renderPassos() {
+  const ver = $("#passos-ver-feitos").checked;
+  const faltam = PASSOS.itens.filter((i) => !i.feito).length;
+  const lista = PASSOS.itens.filter((i) => ver || !i.feito);
+  $("#lista-passos").innerHTML = lista.length ? lista.map((i) => `<li class="${i.feito ? "feito" : ""}"><label><input type="checkbox" data-passo="${esc(i.id)}" ${i.feito ? "checked" : ""}> <span>${esc(i.texto)}</span></label>
+      <button class="mini" data-apagar-passo="${esc(i.id)}" title="Apagar lembrete">✕</button></li>`).join("")
+    : `<li class="dica">Nada pendente. 🎉</li>`;
+  $(".passos-cartao h2").textContent = `📌 Próximos passos${faltam ? ` (${faltam})` : ""}`;
+  $$("#lista-passos [data-passo]").forEach((c) => c.addEventListener("change", () => {
+    const it = PASSOS.itens.find((x) => x.id === c.dataset.passo); it.feito = c.checked; it.feito_em = null; salvarPassos();
+  }));
+  $$("#lista-passos [data-apagar-passo]").forEach((b) => b.addEventListener("click", () => {
+    if (!confirm("Apagar este lembrete?")) return;
+    PASSOS.itens = PASSOS.itens.filter((x) => x.id !== b.dataset.apagarPasso); salvarPassos();
+  }));
+}
+async function salvarPassos() {
+  const r = await tenta(() => api("/api/proximos-passos", { method: "PUT", json: PASSOS.itens }));
+  if (r) { PASSOS.itens = r; renderPassos(); }
+}
+$("#passos-ver-feitos").addEventListener("change", renderPassos);
+const novoPasso = () => { const t = $("#passo-novo").value.trim(); if (!t) return; PASSOS.itens.push({ texto: t, feito: false }); $("#passo-novo").value = ""; salvarPassos(); };
+$("#btn-passo-novo").addEventListener("click", novoPasso);
+$("#passo-novo").addEventListener("keydown", (e) => { if (e.key === "Enter") novoPasso(); });
+
 async function carregarLotes() {
+  carregarPassos();
   const ls = await tenta(() => api("/api/lotes")); if (!ls) return;
   $("#lista-lotes").innerHTML = ls.length ? ls.map((l) => {
     const pct = l.itens ? Math.round((100 * (l.prontos || 0)) / l.itens) : 0;
