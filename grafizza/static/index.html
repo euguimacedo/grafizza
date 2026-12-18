@@ -185,6 +185,7 @@
 </section>
 </main>
 
+<div id="lupa" hidden><canvas></canvas></div>
 <!-- Comparação antes/depois da arte melhorada -->
 <div id="comparar" hidden>
   <div class="comparar-caixa">
@@ -223,7 +224,7 @@
             <label>Posição (mm) <span class="linha"><input type="number" id="aj-dx" step="0.1" style="width:58px"><input type="number" id="aj-dy" step="0.1" style="width:58px"><button type="button" id="aj-centro">Centralizar</button></span></label>
           </div>
         </div>
-        <p class="dica dica-adesivo">O Grafizza já encaixa sozinho: texto e desenho ficam dentro do corte e a sangria fica com a cor de fundo. A linha tracejada mostra onde a plotter corta.</p>
+        <p class="dica dica-adesivo"><button type="button" id="btn-lupa" class="mini" title="Passe o mouse sobre o adesivo para ver a arte de perto, como vai ser impressa">🔍 Lupa</button> O Grafizza já encaixa sozinho: texto e desenho ficam dentro do corte e a sangria fica com a cor de fundo. A linha tracejada mostra onde a plotter corta.</p>
         <div id="cv-original-caixa"><h4>Imagem do cliente <small id="info-img"></small></h4>
           <div class="orig-linha">
             <div class="orig-quadro">

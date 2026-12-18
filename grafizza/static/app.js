@@ -750,11 +750,23 @@ function syncCampos() {
   $("#aj-modo").value = ED.aj.modo; $("#aj-encaixe").value = ED.aj.encaixe; $("#aj-cor").value = ED.aj.cor; $("#aj-cor-txt").value = ED.aj.cor;
   $("#aj-zoom").value = ED.aj.zoom; $("#aj-dx").value = (+ED.aj.dx).toFixed(1); $("#aj-dy").value = (+ED.aj.dy).toFixed(1);
 }
+/* O adesivo é desenhado em alta definição (LUPA.S vezes) numa tela escondida e reduzido no quadro;
+   a lupa mostra pedaços dessa versão grande, com a nitidez real da arte. */
+const LUPA = { S: 4, ligada: false };
 function desenharAdesivo() {
-  const cv = $("#cv-adesivo"), c = cv.getContext("2d"), g = ED.gab; c.clearRect(0, 0, cv.width, cv.height);
+  const vis = $("#cv-adesivo"), L = vis.clientWidth || 276, dpr = window.devicePixelRatio || 1;
+  if (vis.width !== Math.round(L * dpr)) { vis.width = Math.round(L * dpr); vis.height = Math.round(L * dpr); }
+  const S = Math.max(LUPA.S, dpr);
+  if (!ED.adHi) ED.adHi = document.createElement("canvas");
+  const cv = ED.adHi;
+  if (cv.width !== Math.round(L * S)) { cv.width = Math.round(L * S); cv.height = Math.round(L * S); }
+  const c = cv.getContext("2d"), g = ED.gab;
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height);
+  const vc = vis.getContext("2d"); vc.setTransform(1, 0, 0, 1, 0, 0); vc.clearRect(0, 0, vis.width, vis.height);
   if (!g) return;
+  c.setTransform(S, 0, 0, S, 0, 0); c.imageSmoothingQuality = "high";
   const cw = g.corte_mm.largura, ch = g.corte_mm.altura, s = g.sangria_mm, redondo = g.formato === "redondo";
-  const esc_ = (cv.width - 40) / (Math.max(cw, ch) + 2 * s), cx = cv.width / 2, cy = cv.height / 2;
+  const esc_ = (L - 40) / (Math.max(cw, ch) + 2 * s), cx = L / 2, cy = L / 2;
   const forma = (w, h) => { c.beginPath(); if (redondo) c.arc(cx, cy, (w * esc_) / 2, 0, Math.PI * 2); else c.rect(cx - (w * esc_) / 2, cy - (h * esc_) / 2, w * esc_, h * esc_); };
   const a = ED.aj;
   c.save();
@@ -785,8 +797,35 @@ function desenharAdesivo() {
   c.restore();
   c.setLineDash([5, 4]); c.strokeStyle = "red"; c.lineWidth = 1; forma(cw, ch); c.stroke(); c.setLineDash([]);
   c.fillStyle = "#555"; c.font = "11px sans-serif";
-  c.fillText(`corte ${cw}×${ch} mm · sangria ${cw + 2 * s}×${ch + 2 * s} mm`, 8, cv.height - 8);
+  c.fillText(`corte ${cw}×${ch} mm · sangria ${cw + 2 * s}×${ch + 2 * s} mm`, 8, L - 8);
+  vc.imageSmoothingEnabled = true; vc.imageSmoothingQuality = "high";
+  vc.drawImage(cv, 0, 0, vis.width, vis.height);
+  if (LUPA.ultimo) mostrarLupa(LUPA.ultimo);
 }
+/* Lupa: ver de perto a arte como vai ser impressa (não muda nada no PDF) */
+function mostrarLupa(ev) {
+  const lente = $("#lupa"), vis = $("#cv-adesivo");
+  if (!LUPA.ligada || !ED.adHi) { lente.hidden = true; return; }
+  const r = vis.getBoundingClientRect(), L = vis.clientWidth, S = ED.adHi.width / L;
+  const mx = ev.clientX - r.left, my = ev.clientY - r.top;
+  if (mx < 0 || my < 0 || mx > r.width || my > r.height) { lente.hidden = true; return; }
+  const tam = 200, dpr = window.devicePixelRatio || 1, cl = $("#lupa canvas");
+  if (cl.width !== tam * dpr) { cl.width = tam * dpr; cl.height = tam * dpr; }
+  const z = 4, lado = (tam / z) * S;              // pedaço da versão grande mostrado na lupa (4x)
+  const c = cl.getContext("2d");
+  c.fillStyle = "#fff"; c.fillRect(0, 0, cl.width, cl.height);
+  c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "high";
+  c.drawImage(ED.adHi, mx * S - lado / 2, my * S - lado / 2, lado, lado, 0, 0, cl.width, cl.height);
+  lente.hidden = false;
+  lente.style.left = `${ev.clientX + 18}px`; lente.style.top = `${ev.clientY - tam / 2}px`;
+}
+$("#btn-lupa").addEventListener("click", () => {
+  LUPA.ligada = !LUPA.ligada; $("#btn-lupa").classList.toggle("ativo", LUPA.ligada);
+  $("#cv-adesivo").classList.toggle("com-lupa", LUPA.ligada);
+  if (!LUPA.ligada) { $("#lupa").hidden = true; LUPA.ultimo = null; }
+});
+$("#cv-adesivo").addEventListener("mousemove", (e) => { if (LUPA.ligada) { LUPA.ultimo = { clientX: e.clientX, clientY: e.clientY }; mostrarLupa(e); } });
+$("#cv-adesivo").addEventListener("mouseleave", () => { $("#lupa").hidden = true; LUPA.ultimo = null; });
 /* Imagem do cliente: zoom com a rodinha (só com o mouse em cima), arrastar move; o conta-gotas pega a cor
    exata do pixel da imagem original (não da tela), então ampliar não muda a cor escolhida */
 const OR = { z: 1, x: 0, y: 0 };
@@ -867,7 +906,7 @@ $("#aj-dy").addEventListener("input", (e) => { ED.aj.dy = +e.target.value || 0; 
 $("#aj-centro").addEventListener("click", () => { ED.aj.dx = 0; ED.aj.dy = 0; ED.aj.zoom = 1; syncCampos(); desenharAdesivo(); });
 (() => { // arrastar e zoom com a roda
   const cv = $("#cv-adesivo"); let arr = null;
-  const mmPorPx = () => (ED.gab ? (Math.max(ED.gab.corte_mm.largura, ED.gab.corte_mm.altura) + 2 * ED.gab.sangria_mm) / (cv.width - 40) : 0.1);
+  const mmPorPx = () => (ED.gab ? (Math.max(ED.gab.corte_mm.largura, ED.gab.corte_mm.altura) + 2 * ED.gab.sangria_mm) / ((cv.clientWidth || 276) - 40) : 0.1);
   cv.addEventListener("mousedown", (e) => (arr = { x: e.clientX, y: e.clientY, dx: ED.aj.dx, dy: ED.aj.dy }));
   window.addEventListener("mouseup", () => (arr = null));
   window.addEventListener("mousemove", (e) => { if (!arr) return; ED.aj.dx = arr.dx + (e.clientX - arr.x) * mmPorPx(); ED.aj.dy = arr.dy + (e.clientY - arr.y) * mmPorPx(); syncCampos(); desenharAdesivo(); });

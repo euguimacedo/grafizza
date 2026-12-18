@@ -340,3 +340,10 @@ button.perigo:hover { background: #fdecea; }
   #modal .folha { display: flex; flex-direction: column; min-height: 0; }
   #folha-vista { flex: 1 1 auto; height: auto; min-height: 260px; }
 }
+
+#lupa { position: fixed; z-index: 40; width: 200px; height: 200px; border-radius: 50%; overflow: hidden; pointer-events: none;
+  border: 3px solid var(--turq); box-shadow: 0 8px 24px rgba(0,0,0,.3); background: #fff; }
+#lupa[hidden] { display: none; }
+#lupa canvas { width: 200px; height: 200px; display: block; }
+#btn-lupa.ativo { background: var(--turq); border-color: var(--turq); }
+#cv-adesivo.com-lupa { cursor: zoom-in; }
