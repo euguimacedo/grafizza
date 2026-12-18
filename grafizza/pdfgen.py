@@ -126,8 +126,9 @@ def desenhar_adesivo(c, g, cx, cy, caminho_img, info, ajuste):
     cw, ch, s = g["corte_mm"]["largura"] * mm, g["corte_mm"]["altura"] * mm, g["sangria_mm"] * mm
     formato = g["formato"]
     geo = geometria_arte(g, ajuste, info, caminho_img)
-    # arte abaixo de 600 dpi: usa a versão ampliada com nitidez (mesmo enquadramento, mais pixels)
-    caminho_img = melhorar.com_nitidez(caminho_img, geo["dpi"]) or caminho_img
+    # versão de impressão: 600 dpi (amplia com nitidez ou reduz) e sem transparência (mesmo enquadramento)
+    fundo = geo["cor"] if ajuste["modo"] in ("cor", "auto") else "#ffffff"
+    caminho_img = melhorar.para_impressao(caminho_img, geo["dpi"], fundo) or caminho_img
     c.saveState()
     if ajuste["modo"] in ("cor", "auto"):
         # fundo de cor lisa até o fim da sangria, sem contorno

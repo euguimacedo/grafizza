@@ -109,3 +109,23 @@ def test_melhorar_ia_amplia_4x(dados):
     r = melhorar.melhorar_ia(a)
     assert Image.open(r).size == (400, 320)
     assert melhorar.melhorar_ia(a) == r                     # guardada: não refaz
+
+
+def test_arte_grande_com_transparencia_sai_leve_no_pdf(dados):
+    """Arte melhorada pela IA (muito acima de 600 dpi, com transparência): vai para o PDF em 600 dpi, sem
+    transparência. Transparência e excesso de pixels deixam o driver PostScript da Konica muito lento."""
+    from grafizza import melhorar
+    im = Image.new("RGBA", (1920, 1920), (0, 0, 0, 0))
+    from PIL import ImageDraw
+    ImageDraw.Draw(im).ellipse([0, 0, 1919, 1919], fill=(200, 30, 80, 255))
+    a = dados / "ia.png"
+    im.save(a)
+    dpi = 1920 / (32 / 25.4)                                    # ~1524 dpi num adesivo de 32 mm
+    v = melhorar.para_impressao(str(a), dpi, "#ffffff")
+    saida = Image.open(v)
+    assert saida.mode == "RGB" and abs(saida.size[0] - 756) <= 2   # 600 dpi em 32 mm
+    assert saida.getpixel((2, 2)) == (255, 255, 255) or sum(saida.getpixel((2, 2))) > 740   # canto: fundo
+    # arte comum (sem transparência, entre 552 e 700 dpi) continua sendo o arquivo do cliente
+    q = Image.new("RGB", (800, 800), (10, 120, 200))
+    q.save(dados / "ok.jpg", quality=95)
+    assert melhorar.para_impressao(str(dados / "ok.jpg"), 640, "#ffffff") is None

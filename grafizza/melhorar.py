@@ -35,34 +35,71 @@ def _chave(*partes) -> str:
     return hashlib.sha1("|".join(str(p) for p in partes).encode()).hexdigest()[:16]
 
 
-# --------------------------------------------------------------------------- 1. nitidez automática
-def com_nitidez(caminho, dpi_atual: float):
-    """Caminho de uma versão ampliada a 600 dpi com nitidez, ou None se não precisar (ou não der)."""
+# --------------------------------------------------------------------------- 1. versão de impressão
+DPI_MAX = 700        # acima disso a Konica não aproveita: reduz para 600 (PDF leve, impressão rápida)
+
+
+def _tem_transparencia(im) -> bool:
+    if im.mode in ("RGBA", "LA"):
+        return im.getchannel("A").getextrema()[0] < 255
+    return im.mode == "P" and "transparency" in im.info
+
+
+def para_impressao(caminho, dpi_atual: float, cor_fundo="#ffffff"):
+    """Versão da arte que vai para o PDF, ou None para usar o arquivo do cliente como está.
+
+    - abaixo de 600 dpi (nitidez ligada): amplia até 600 dpi com reforço de nitidez;
+    - acima de 700 dpi (ex.: arte melhorada pela IA): reduz para 600 dpi. Mais pixels não aparecem na
+      impressão e deixam a impressão muito lenta (cada folha repete a arte 117 vezes);
+    - com transparência: "achata" sobre a cor do fundo. Transparência faz o driver PostScript da
+      Konica levar minutos para processar a folha.
+    A saída é JPEG de alta qualidade (sem subamostragem de cor), leve para a impressora."""
     try:
-        if not dpi_atual or dpi_atual >= DPI_ALVO * 0.92 or not nitidez_ligada():
+        if not dpi_atual:
             return None
         st = os.stat(caminho)
-        fator = min(DPI_ALVO / dpi_atual, 4.0)
-        destino = config.sub("cache") / f"nitidez_{_chave(caminho, st.st_mtime, st.st_size, round(fator, 3))}.png"
-        if destino.exists():
-            return str(destino)
         with Image.open(caminho) as im:
             if im.mode == "CMYK":             # não mexe em arte CMYK (cores de gráfica)
                 return None
+            alfa = _tem_transparencia(im)
+            if dpi_atual < DPI_ALVO * 0.92 and nitidez_ligada():
+                fator = min(DPI_ALVO / dpi_atual, 4.0)
+            elif dpi_atual > DPI_MAX:
+                fator = DPI_ALVO / dpi_atual
+            else:
+                fator = 1.0
+            if fator == 1.0 and not alfa:
+                return None
+            destino = config.sub("cache") / f"impressao_{_chave(caminho, st.st_mtime, st.st_size, round(fator, 4), cor_fundo)}.jpg"
+            if destino.exists():
+                return str(destino)
             im.load()
-            alfa = im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info)
-            im = im.convert("RGBA" if alfa else "RGB")   # sem girar: a orientação EXIF é aplicada no PDF
-            w, h = im.size
-            novo = (max(1, round(w * fator)), max(1, round(h * fator)))
-            grande = im.resize(novo, Image.LANCZOS)
-            raio = max(0.6, fator * 0.45)
-            grande = grande.filter(ImageFilter.UnsharpMask(radius=raio, percent=70, threshold=2))
-        tmp = destino.with_suffix(".tmp.png")
-        grande.save(tmp, "PNG", compress_level=6)
+            # sem girar: a orientação EXIF é aplicada no PDF
+            if alfa:
+                rgba = im.convert("RGBA")
+                fundo = Image.new("RGB", rgba.size, cor_fundo or "#ffffff")
+                fundo.paste(rgba, mask=rgba.getchannel("A"))
+                rgb = fundo
+            else:
+                rgb = im.convert("RGB")
+        if fator != 1.0:
+            w, h = rgb.size
+            rgb = rgb.resize((max(1, round(w * fator)), max(1, round(h * fator))), Image.LANCZOS)
+            if fator > 1:
+                rgb = rgb.filter(ImageFilter.UnsharpMask(radius=max(0.6, fator * 0.45), percent=70, threshold=2))
+        tmp = destino.with_suffix(".tmp.jpg")
+        rgb.save(tmp, "JPEG", quality=95, subsampling=0, optimize=True)
         os.replace(tmp, destino)
         return str(destino)
     except Exception:  # noqa: BLE001
         return None
+
+
+def com_nitidez(caminho, dpi_atual: float):
+    """Compatibilidade: versão ampliada com nitidez (só quando a arte está abaixo de 600 dpi)."""
+    if not dpi_atual or dpi_atual >= DPI_ALVO * 0.92 or not nitidez_ligada():
+        return None
+    return para_impressao(caminho, dpi_atual)
 
 
 # --------------------------------------------------------------------------- 2. IA (Real-ESRGAN)
