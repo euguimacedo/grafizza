@@ -574,7 +574,7 @@ function ligarReimprimir(raiz) {
     caixa.innerHTML = `<h2>✓ Reposição pronta</h2>
       <p>Pedido <b>${esc(r.pedido)}</b> · folha(s) <b>${r.folhas.map((f) => `F${num(f)}/${num(r.total)}-R`).join(", ")}</b>.
       Imprima a 100% e corte com <span class="corte-info">${r.plts.map(esc).join(" e ")}</span>.</p>
-      <div class="linha"><a href="${arq}" target="_blank"><button class="primario">Abrir PDF da reposição</button></a>
+      <div class="linha"><a href="${arq}" target="_blank" data-pdf="${esc(r.pasta + (r.pasta.includes("\\") ? "\\" : "/") + r.pdf)}"><button class="primario">Abrir PDF da reposição</button></a>
       <button data-abrir-rep>Abrir a pasta</button></div>`;
     $("#resultado-gerar").prepend(caixa);
     $("[data-abrir-rep]", caixa).addEventListener("click", () => abrirPasta(r.pasta));
@@ -603,19 +603,20 @@ async function gerarLote() {
 }
 function mostrarResultado(r) {
   const grupos = {}; r.linhas.forEach((l) => ((grupos[String(l.grupo).padStart(3, "0")] ||= []).push(l)));
-  const arq = (n) => `/api/arquivo?caminho=${encodeURIComponent(r.pasta + (r.pasta.includes("\\") ? "\\" : "/") + n)}`;
+  const cam = (n) => r.pasta + (r.pasta.includes("\\") ? "\\" : "/") + n;
+  const arq = (n) => `/api/arquivo?caminho=${encodeURIComponent(cam(n))}`;
   $("#resultado-gerar").dataset.pasta = r.pasta;
   $("#resultado-gerar").innerHTML = `
     <div class="sucesso"><h2>✓ Pronto! ${plural(r.gerados, "PDF gerado", "PDFs gerados")}</h2>
       <p>Os PDFs estão em pastas numeradas, uma por tamanho. Imprima a <b>100% (tamanho real)</b> na Konica tudo da pasta 1, corte com o arquivo indicado, depois a pasta 2, e assim por diante.</p>
       <p class="caminho">📁 <span>${esc(r.pasta)}</span> <button class="mini" id="copiar-caminho">Copiar caminho</button></p>
       <div class="linha"><button class="primario" id="abrir-res">📂 Abrir a pasta dos PDFs</button>
-        <a href="${arq("lista_producao.pdf")}" target="_blank"><button>Lista para imprimir</button></a></div></div>
+        <a href="${arq("lista_producao.pdf")}" target="_blank" data-pdf="${esc(cam("lista_producao.pdf"))}"><button>Lista para imprimir</button></a></div></div>
     ${r.erros.length ? `<div class="cartao"><b class="erros">Não consegui gerar:</b><ul>${r.erros.map((e) => `<li>Pedido ${esc(e.pedido)}: ${esc(e.erro)}</li>`).join("")}</ul></div>` : ""}
     ${Object.keys(grupos).sort().map((k) => grupos[k]).map((ls) => `<div class="grupo-corte">
       <div class="cab"><span>${ls[0].grupo}. ${esc(cm(ls[0].tamanho_mm))} ${esc(cap(ls[0].formato))} · pasta <b>“${esc(ls[0].pasta_grupo)}”</b> · na plotter, selecione <b>${esc(ls[0].plt)}</b></span><span>${plural(ls.reduce((t, l) => t + l.folhas_neste_plt, 0), "folha", "folhas")}</span></div>
       <ul class="lista-simples">${ls.map((l) => `<li><div style="flex:1"><b>Pedido ${esc(l.pedido)}</b> <small>· ${l.paginas === "1" ? "página 1" : "páginas " + esc(l.paginas)}${l.extras ? ` · +${fmt(l.extras)} de brinde` : ""}</small></div>
-        <a href="${arq(l.pdf)}" target="_blank"><button class="mini">Abrir PDF</button></a>
+        <a href="${arq(l.pdf)}" target="_blank" data-pdf="${esc(cam(l.pdf))}"><button class="mini">Abrir PDF</button></a>
         <button class="mini" data-reimp="${esc(l.item_id)}" data-total="${l.folhas_total}">Reimprimir folha</button></li>`).join("")}</ul></div>`).join("")}`;
   $("#abrir-res").addEventListener("click", () => abrirPasta(r.pasta));
   ligarReimprimir($("#resultado-gerar"));
@@ -1363,3 +1364,16 @@ function janelaPastaPdfs(info) {
   fundo.addEventListener("keydown", (e) => { if (e.key === "Escape") fim(); });
   document.body.appendChild(fundo);
 }
+
+/* PDFs gerados abrem no Adobe Acrobat do computador (fora do Windows, ou se der erro, no navegador) */
+document.addEventListener("click", async (e) => {
+  const a = e.target.closest("a[data-pdf]");
+  if (!a) return;
+  e.preventDefault();
+  try {
+    const r = await api("/api/abrir-pdf", { method: "POST", json: { caminho: a.dataset.pdf } });
+    if (r.abriu === "acrobat") aviso("Abrindo no Adobe Acrobat…");
+    else if (r.abriu === "padrao") aviso("Abrindo no programa de PDF do computador…");
+    else window.open(a.href, "_blank");
+  } catch { window.open(a.href, "_blank"); }
+});

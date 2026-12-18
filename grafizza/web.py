@@ -467,6 +467,16 @@ def arquivo():
     return send_file(p)
 
 
+@app.post("/api/abrir-pdf")
+def abrir_pdf():
+    """Abre um PDF gerado no Adobe Acrobat (no Windows). Só PDFs da pasta dos PDFs."""
+    p = Path((request.get_json() or {}).get("caminho", ""))
+    if p.suffix.lower() != ".pdf" or not p.exists() or not config.dentro_da_saida(p):
+        raise ValueError("PDF não encontrado.")
+    from . import janelas
+    return jsonify({"abriu": janelas.abrir_pdf(p)})
+
+
 @app.post("/api/abrir-pasta")
 def abrir_pasta():
     p = request.get_json()["caminho"]
