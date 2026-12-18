@@ -746,7 +746,7 @@ $("#cmp-usar").addEventListener("click", async () => {
 function syncCampos() {
   const usaCor = ED.aj.modo !== "preparada";   // a cor de fundo vale no automático e no "cor lisa"
   $("#orig-cor").style.visibility = usaCor ? "" : "hidden";
-  $("#aj-encaixe").closest("label").style.visibility = ED.aj.modo === "auto" ? "hidden" : "";
+  $("#aj-encaixe").closest("label").style.display = ED.aj.modo === "auto" ? "none" : "";
   $("#aj-modo").value = ED.aj.modo; $("#aj-encaixe").value = ED.aj.encaixe; $("#aj-cor").value = ED.aj.cor; $("#aj-cor-txt").value = ED.aj.cor;
   $("#aj-zoom").value = ED.aj.zoom; $("#aj-dx").value = (+ED.aj.dx).toFixed(1); $("#aj-dy").value = (+ED.aj.dy).toFixed(1);
 }

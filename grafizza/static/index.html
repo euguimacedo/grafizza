@@ -208,18 +208,20 @@
     <div class="modal-corpo">
       <div class="editor">
         <h4>Adesivo <span class="info info-esq" tabindex="0">i<span class="info-texto"><b>Este lado muda o PDF.</b>
-          Arrastar a arte, usar a rodinha sobre o adesivo, mexer em "Tamanho da arte", "Posição", "Fundo" ou
-          "Cor do fundo" altera a arte impressa, mas <b>só depois de clicar em "Salvar e atualizar a folha"</b>.
-          Se fechar a janela sem salvar, nada muda e vale o encaixe automático.</span></span></h4>
-        <canvas id="cv-adesivo" width="300" height="300"></canvas>
-        <p class="dica">O Grafizza já encaixa sozinho: texto e desenho ficam dentro do corte e a sangria fica com a cor de fundo. A linha tracejada mostra onde a plotter corta.</p>
-        <div class="grade2">
-          <label>Fundo
-            <select id="aj-modo"><option value="auto">Automático: tudo dentro do corte (padrão)</option><option value="preparada">Arte cobre até a sangria</option><option value="cor">Arte no corte + sangria de cor lisa</option></select></label>
-          <label>Encaixe
-            <select id="aj-encaixe"><option value="cobrir">Preencher o adesivo (padrão)</option><option value="conter">Mostrar a arte inteira</option></select></label>
-          <label>Tamanho da arte <input type="range" id="aj-zoom" min="0.2" max="3" step="0.01"></label>
-          <label>Posição (mm) <span class="linha"><input type="number" id="aj-dx" step="0.1" style="width:64px"><input type="number" id="aj-dy" step="0.1" style="width:64px"><button type="button" id="aj-centro">Centralizar</button></span></label>
+          O Grafizza já encaixa sozinho: texto e desenho ficam dentro do corte e a sangria fica com a cor de fundo
+          (a linha tracejada é onde a plotter corta). Arrastar a arte, usar a rodinha sobre o adesivo, mexer em
+          "Tamanho da arte", "Posição", "Fundo" ou "Cor do fundo" altera a arte impressa, mas <b>só depois de clicar
+          em "Salvar e atualizar a folha"</b>. Se fechar a janela sem salvar, nada muda.</span></span></h4>
+        <div class="ades-linha">
+          <canvas id="cv-adesivo" width="210" height="210"></canvas>
+          <div class="ades-campos">
+            <label>Fundo
+              <select id="aj-modo"><option value="auto">Automático (padrão)</option><option value="preparada">Arte cobre até a sangria</option><option value="cor">Arte no corte + sangria lisa</option></select></label>
+            <label>Tamanho da arte <input type="range" id="aj-zoom" min="0.2" max="3" step="0.01"></label>
+            <label>Encaixe
+              <select id="aj-encaixe"><option value="cobrir">Preencher o adesivo</option><option value="conter">Mostrar a arte inteira</option></select></label>
+            <label>Posição (mm) <span class="linha"><input type="number" id="aj-dx" step="0.1" style="width:58px"><input type="number" id="aj-dy" step="0.1" style="width:58px"><button type="button" id="aj-centro" title="Centralizar">⊕</button></span></label>
+          </div>
         </div>
         <div id="cv-original-caixa"><h4>Imagem do cliente <small id="info-img"></small></h4>
           <div class="orig-linha">
@@ -227,21 +229,22 @@
               <canvas id="cv-original" title="Rodinha do mouse amplia · arrastar move"></canvas>
               <div class="orig-zoom"><button type="button" id="or-menos">−</button><span id="or-nivel">100%</span><button type="button" id="or-mais">+</button><button type="button" id="or-ajustar">Inteira</button></div>
             </div>
-            <div class="orig-cor" id="orig-cor">
+            <div class="orig-cor" id="orig-cor" title="A cor do fundo pinta a sangria">
               <b>Cor do fundo</b>
               <span class="linha"><input type="color" id="aj-cor"><input type="text" id="aj-cor-txt" size="8"></span>
               <button id="btn-conta-gotas" type="button"><img src="/static/img/conta-gotas.svg" alt="">Conta-gotas</button>
               <button id="btn-cor-borda" type="button">Cor da borda</button>
-              <p class="dica">Pinta a sangria.</p>
             </div>
           </div>
           <p class="dica" id="dica-conta-gotas" hidden>Clique na imagem para pegar a cor. Use a rodinha do mouse sobre ela para ampliar e escolher com precisão.</p></div>
-        <div id="melhorar-caixa" class="linha" hidden>
-          <button id="btn-melhorar" title="A IA amplia 4x, limpa a compressão do chat e redesenha letras e linhas. Você compara antes de usar.">✨ Melhorar arte</button>
-          <button id="btn-voltar-original" hidden>↩ Voltar à arte original</button>
-          <span id="melhorar-estado" class="dica"></span>
+        <div class="acoes-editor">
+          <button id="btn-salvar-ajuste" class="primario">Salvar e atualizar a folha</button>
+          <span id="melhorar-caixa" hidden>
+            <button id="btn-melhorar" title="A IA amplia 4x, limpa a compressão do chat e redesenha letras e linhas. Você compara antes de usar.">✨ Melhorar arte</button>
+            <button id="btn-voltar-original" hidden>↩ Voltar à original</button>
+          </span>
         </div>
-        <div class="linha"><button id="btn-salvar-ajuste" class="primario">Salvar e atualizar a folha</button></div>
+        <p id="melhorar-estado" class="dica"></p>
       </div>
       <div class="folha">
         <h4>Folha inteira <span class="info" tabindex="0">i<span class="info-texto"><b>Este lado é só para visualizar.</b>

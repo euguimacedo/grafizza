@@ -212,7 +212,7 @@ small { color: var(--suave); }
 .grupo-fila ul { padding: 0 14px; }
 
 /* folha inteira com zoom */
-#folha-vista { position: relative; overflow: hidden; height: 74vh; padding: 0; cursor: grab; user-select: none; }
+#folha-vista { position: relative; overflow: hidden; height: max(320px, calc(96vh - 228px)); padding: 0; cursor: grab; user-select: none; }
 #folha-vista.arrastando { cursor: grabbing; }
 #folha-palco { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 #folha-palco img { display: block; max-width: none; max-height: none; box-shadow: 0 4px 16px rgba(0,0,0,.25); }
@@ -285,3 +285,31 @@ button.perigo:hover { background: #fdecea; }
 .orig-cor input[type=text] { width: 84px; }
 .orig-cor button { justify-content: center; }
 .orig-cor .dica { margin: 0; font-size: 12px; }
+
+/* editor enxuto: tudo visível sem rolar */
+.modal-corpo { padding: 14px 20px; }
+.editor { flex: 0 0 440px; display: flex; flex-direction: column; gap: 8px; }
+.editor h4 { margin: 0; }
+.ades-linha { display: flex; gap: 12px; align-items: center; }
+#cv-adesivo { flex: 0 0 auto; width: 230px; height: 230px; }
+.ades-campos { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.ades-campos label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; font-weight: 700; color: var(--suave); }
+.ades-campos select, .ades-campos input[type=range] { width: 100%; }
+#cv-original-caixa h4 { margin: 4px 0 6px; }
+#cv-original { height: 190px; }
+.orig-cor { flex-basis: 150px; padding: 8px; gap: 6px; }
+.acoes-editor { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+#melhorar-caixa { display: inline-flex; gap: 8px; margin: 0; }
+#melhorar-caixa[hidden] { display: none; }
+#melhorar-estado { margin: 0; min-height: 0; }
+#melhorar-estado:empty { display: none; }
+
+#cv-adesivo { width: 210px; height: 210px; }
+#cv-original { height: 165px; }
+.orig-cor { flex-basis: 156px; }
+.orig-cor .linha { flex-wrap: nowrap; }
+.orig-cor input[type=color] { width: 40px; height: 34px; padding: 2px; flex: 0 0 auto; }
+.orig-cor input[type=text] { width: 100%; min-width: 0; }
+.orig-cor button { white-space: nowrap; padding: 6px 8px; font-size: 13.5px; }
+.modal-topo { padding: 10px 20px; }
+.editor { gap: 6px; }
