@@ -1,6 +1,7 @@
 """Qualidade da exportação: imagens sem reamostragem nem recompressão; PDF vetorial."""
 from pathlib import Path
 
+import pytest
 from PIL import Image
 from pypdf import PdfReader
 
@@ -78,3 +79,33 @@ def test_arte_redonda_pronta_cobre_corte_e_sangria(dados):
     q.paste((200, 30, 60), (20, 20, 580, 580))
     q.save(dados / "quadrado.png")
     assert not enquadrar.analisar(str(dados / "quadrado.png"))["circular"]
+
+
+def test_nitidez_automatica_amplia_arte_pequena_a_600_dpi(dados):
+    from PIL import Image
+    from grafizza import lote as L, melhorar, store
+    from conftest import confirmar_arte, fazer_imagem, item
+    store.atualizar_config(nitidez_auto=True)
+    pequena = fazer_imagem(dados / "pequena.jpg", tamanho=(400, 400), borda=(255, 255, 255))
+    v = melhorar.com_nitidez(pequena, 300)
+    assert v and Image.open(v).size == (800, 800)          # 300 -> 600 dpi
+    assert melhorar.com_nitidez(pequena, 600) is None       # já está boa
+    store.atualizar_config(nitidez_auto=False)
+    assert melhorar.com_nitidez(pequena, 300) is None       # desligada
+    store.atualizar_config(nitidez_auto=True)
+    it = item("880001", kits=7)
+    confirmar_arte(it, pequena)
+    lote = L.criar([it])
+    r = L.gerar(lote["id"])
+    assert r["gerados"] == 1 and not r["erros"]
+
+
+def test_melhorar_ia_amplia_4x(dados):
+    pytest.importorskip("onnxruntime")
+    from PIL import Image
+    from grafizza import melhorar
+    from conftest import fazer_imagem
+    a = fazer_imagem(dados / "chat.jpg", tamanho=(100, 80), borda=(255, 255, 255), qualidade=50)
+    r = melhorar.melhorar_ia(a)
+    assert Image.open(r).size == (400, 320)
+    assert melhorar.melhorar_ia(a) == r                     # guardada: não refaz

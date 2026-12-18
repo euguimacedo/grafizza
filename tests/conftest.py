@@ -15,6 +15,8 @@ def dados(tmp_path, monkeypatch):
     gabaritos.criar_demo()
     # os testes de aceitação verificam o caso "sem autorização"; o padrão do programa (extras) é testado à parte
     store.atualizar_config(completar_folha_padrao=False)
+    # os testes de fidelidade conferem a arte original no PDF; a nitidez automática é testada à parte
+    store.atualizar_config(nitidez_auto=False)
     skus.salvar_tabela([
         {"sku": "ADV40Q", "variacao": "", "tamanho_mm": 40, "unidades_kit": 50, "formato": "quadrado"},
         {"sku": "ADV40Q100", "variacao": "", "tamanho_mm": 40, "unidades_kit": 100, "formato": "quadrado"},

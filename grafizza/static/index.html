@@ -164,6 +164,8 @@
     </div>
     <label class="interruptor"><input type="checkbox" id="cat-extras"><span class="chave"></span>
       <span><b>Sobras de brinde (padrão):</b> a última folha sai cheia com a mesma arte e o que passar do pedido vai de brinde</span></label>
+    <label class="interruptor"><input type="checkbox" id="cat-nitidez"><span class="chave"></span>
+      <span><b>Nitidez automática (recomendado):</b> arte abaixo de 600 dpi é ampliada até 600 dpi com reforço de nitidez no PDF. O arquivo do cliente não muda.</span></label>
     <h3>Mini legenda</h3>
     <p class="dica">Texto impresso dentro do contorno da legenda. Clique num campo para inserir no modelo.</p>
     <div class="linha"><input type="text" id="leg-modelo" style="flex:1;font-family:Consolas,monospace">
@@ -182,6 +184,22 @@
   </details>
 </section>
 </main>
+
+<!-- Comparação antes/depois da arte melhorada -->
+<div id="comparar" hidden>
+  <div class="comparar-caixa">
+    <div class="modal-topo"><h3>Melhorar arte: compare antes de usar</h3><button id="comparar-fechar" class="icone-btn">✕</button></div>
+    <div class="comparar-corpo">
+      <div class="linha"><button id="cmp-menos">−</button><span id="cmp-zoom">100%</span><button id="cmp-mais">+</button>
+        <button id="cmp-ajustar">Ver inteira</button><span class="dica">Rodinha do mouse amplia, arrastar move (os dois lados juntos).</span></div>
+      <div class="comparar-lados">
+        <div><h4>Antes <small id="cmp-info-antes"></small></h4><div class="cmp-vista" data-lado="antes"><img alt="antes"></div></div>
+        <div><h4>Depois (IA) <small id="cmp-info-depois"></small></h4><div class="cmp-vista" data-lado="depois"><img alt="depois"></div></div>
+      </div>
+      <div class="linha" style="justify-content:flex-end"><button id="cmp-manter">Manter a original</button><button id="cmp-usar" class="primario">Usar arte melhorada</button></div>
+    </div>
+  </div>
+</div>
 
 <!-- Editor da arte + folha inteira -->
 <div id="modal" hidden>
@@ -209,6 +227,11 @@
         <div id="cv-original-caixa"><h4>Imagem do cliente <small id="info-img"></small></h4>
           <canvas id="cv-original" width="340" height="200"></canvas>
           <p class="dica" id="dica-conta-gotas" hidden>Clique na imagem para pegar a cor.</p></div>
+        <div id="melhorar-caixa" class="linha" hidden>
+          <button id="btn-melhorar" title="A IA amplia 4x, limpa a compressão do chat e redesenha letras e linhas. Você compara antes de usar.">✨ Melhorar arte</button>
+          <button id="btn-voltar-original" hidden>↩ Voltar à arte original</button>
+          <span id="melhorar-estado" class="dica"></span>
+        </div>
         <div class="linha"><button id="btn-salvar-ajuste" class="primario">Salvar e atualizar a folha</button></div>
       </div>
       <div class="folha">

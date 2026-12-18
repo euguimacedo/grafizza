@@ -15,7 +15,7 @@ from reportlab.lib.units import mm
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas as rl_canvas
 
-from . import artes, enquadrar
+from . import artes, enquadrar, melhorar
 from . import gabaritos as gab
 
 FONTE_LEGENDA = "Helvetica-Bold"
@@ -126,6 +126,8 @@ def desenhar_adesivo(c, g, cx, cy, caminho_img, info, ajuste):
     cw, ch, s = g["corte_mm"]["largura"] * mm, g["corte_mm"]["altura"] * mm, g["sangria_mm"] * mm
     formato = g["formato"]
     geo = geometria_arte(g, ajuste, info, caminho_img)
+    # arte abaixo de 600 dpi: usa a versão ampliada com nitidez (mesmo enquadramento, mais pixels)
+    caminho_img = melhorar.com_nitidez(caminho_img, geo["dpi"]) or caminho_img
     c.saveState()
     if ajuste["modo"] in ("cor", "auto"):
         # fundo de cor lisa até o fim da sangria, sem contorno

@@ -655,7 +655,89 @@ async function abrirEditor(id) {
     });
   }
   syncCampos(); desenharAdesivo(); atualizarFolha();
+  mostrarMelhorar();
 }
+/* Melhorar arte com IA: roda no computador; o resultado só é usado depois da comparação antes/depois */
+function mostrarMelhorar() {
+  const a = (ED.item && ED.item.arte) || {};
+  $("#melhorar-caixa").hidden = !a.caminho;
+  $("#btn-voltar-original").hidden = !a.original;
+  $("#btn-melhorar").hidden = !!a.original;
+  $("#btn-melhorar").disabled = false;
+  $("#melhorar-estado").textContent = a.original ? "Usando a arte melhorada pela IA." : "";
+}
+$("#btn-melhorar").addEventListener("click", async () => {
+  const i = ED.item; if (!i || !i.arte || !i.arte.caminho) return;
+  $("#btn-melhorar").disabled = true;
+  const r = await tenta(() => api("/api/imagem/melhorar", { method: "POST", json: { caminho: i.arte.caminho } }));
+  if (!r) { $("#btn-melhorar").disabled = false; return; }
+  const passo = async () => {
+    const t = await tenta(() => api(`/api/imagem/melhorar/${r.tarefa}`));
+    if (!t) { mostrarMelhorar(); return; }
+    if (t.status === "rodando") { $("#melhorar-estado").textContent = `${t.msg}${t.pct ? ` ${t.pct}%` : ""}`; setTimeout(passo, 700); return; }
+    if (t.status === "erro") { aviso(t.msg, true); mostrarMelhorar(); return; }
+    $("#melhorar-estado").textContent = "";
+    $("#btn-melhorar").disabled = false;
+    abrirComparacao(i, t.resultado);
+  };
+  passo();
+});
+$("#btn-voltar-original").addEventListener("click", async () => {
+  const i = ED.item;
+  const l = await tenta(() => api(`/api/lotes/${S.lote.id}/itens/${i.id}/arte-melhorada`, { method: "POST", json: { voltar: true } }));
+  if (l) { setLote(l); aviso("Voltou para a arte original do cliente."); abrirEditor(i.id); }
+});
+const CMP = { z: 1, x: 0, y: 0 };
+function abrirComparacao(i, res) {
+  const url = (c) => `/api/imagem?original=1&caminho=${encodeURIComponent(c)}`;
+  const [ia, ib] = $$("#comparar .cmp-vista img");
+  ia.src = url(i.arte.caminho); ib.src = url(res.caminho);
+  $("#cmp-info-antes").textContent = ED.info ? `${ED.info.largura_px} × ${ED.info.altura_px} px` : "";
+  $("#cmp-info-depois").textContent = `${res.largura_px} × ${res.altura_px} px`;
+  CMP.res = res; CMP.item = i;
+  $("#comparar").hidden = false;
+  Object.assign(CMP, { z: 1, x: 0, y: 0 }); aplicarCmp();
+  ia.onload = aplicarCmp;
+}
+function aplicarCmp() {
+  $$("#comparar .cmp-vista").forEach((v) => {
+    const img = $("img", v);
+    img.style.transform = `translate(${CMP.x}px, ${CMP.y}px) scale(${CMP.z})`;
+  });
+  $("#cmp-zoom").textContent = `${Math.round(CMP.z * 100)}%`;
+}
+const zoomCmp = (f) => { CMP.z = Math.min(12, Math.max(1, CMP.z * f)); if (CMP.z === 1) { CMP.x = 0; CMP.y = 0; } aplicarCmp(); };
+$("#cmp-mais").addEventListener("click", () => zoomCmp(1.5));
+$("#cmp-menos").addEventListener("click", () => zoomCmp(1 / 1.5));
+$("#cmp-ajustar").addEventListener("click", () => { Object.assign(CMP, { z: 1, x: 0, y: 0 }); aplicarCmp(); });
+$$("#comparar .cmp-vista").forEach((v) => {
+  v.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const r = v.getBoundingClientRect(), mx = e.clientX - r.left - r.width / 2, my = e.clientY - r.top - r.height / 2;
+    const f = e.deltaY < 0 ? 1.25 : 0.8, z0 = CMP.z;
+    CMP.z = Math.min(12, Math.max(1, CMP.z * f));
+    const k = CMP.z / z0;
+    CMP.x = mx - (mx - CMP.x) * k; CMP.y = my - (my - CMP.y) * k;
+    if (CMP.z === 1) { CMP.x = 0; CMP.y = 0; }
+    aplicarCmp();
+  }, { passive: false });
+  v.addEventListener("pointerdown", (e) => {
+    const x0 = e.clientX - CMP.x, y0 = e.clientY - CMP.y; v.setPointerCapture(e.pointerId);
+    const mover = (m) => { CMP.x = m.clientX - x0; CMP.y = m.clientY - y0; aplicarCmp(); };
+    const soltar = () => { v.removeEventListener("pointermove", mover); v.removeEventListener("pointerup", soltar); };
+    v.addEventListener("pointermove", mover); v.addEventListener("pointerup", soltar);
+  });
+});
+const fecharCmp = () => { $("#comparar").hidden = true; };
+$("#comparar-fechar").addEventListener("click", fecharCmp);
+$("#cmp-manter").addEventListener("click", () => { fecharCmp(); aviso("Mantida a arte original."); });
+$("#cmp-usar").addEventListener("click", async () => {
+  const i = CMP.item;
+  const l = await tenta(() => api(`/api/lotes/${S.lote.id}/itens/${i.id}/arte-melhorada`, { method: "POST", json: { caminho: CMP.res.caminho } }));
+  if (!l) return;
+  fecharCmp(); setLote(l); aviso("✓ Usando a arte melhorada. Dá para voltar à original quando quiser.");
+  abrirEditor(i.id);
+});
 function syncCampos() {
   const usaCor = ED.aj.modo !== "preparada";   // a cor de fundo vale no automático e no "cor lisa"
   [$("#aj-cor"), $("#btn-conta-gotas")].forEach((el) => { el.closest("label").style.visibility = usaCor ? "" : "hidden"; });
@@ -840,6 +922,7 @@ async function carregarCatalogo(dados) {
   $("#cat-tam").value = c.tamanhos_mm.join(", "); $("#cat-qtd").value = c.quantidades.join(", ");
   $("#cat-red").checked = c.formatos.includes("redondo"); $("#cat-qua").checked = c.formatos.includes("quadrado");
   $("#cat-extras").checked = !!r.completar_folha_padrao;
+  $("#cat-nitidez").checked = r.nitidez_auto !== false;
   const cm = (mm) => `${mm / 10}×${mm / 10} cm`;
   $("#cobertura").innerHTML = `<div class="rolagem" style="overflow:auto"><table><tr><th>Formato</th><th>Tamanho</th><th>Gabarito cheio</th>${c.quantidades.map((q) => `<th>${fmt(q)} un.</th>`).join("")}</tr>
     ${r.cobertura.map((l) => `<tr><td>${esc(l.formato)}</td><td><b>${cm(l.tamanho_mm)}</b></td>
@@ -866,6 +949,10 @@ $("#btn-leg-padrao").addEventListener("click", () => { $("#leg-modelo").value = 
 $("#cat-extras").addEventListener("change", async (e) => {
   const r = await tenta(() => api("/api/config", { method: "POST", json: { completar_folha_padrao: e.target.checked } }));
   if (r) aviso(e.target.checked ? "Sobras de brinde ativado para lotes novos." : "Sobras de brinde desativado: lotes novos pedirão decisão na última folha.");
+});
+$("#cat-nitidez").addEventListener("change", async (e) => {
+  const r = await tenta(() => api("/api/config", { method: "POST", json: { nitidez_auto: e.target.checked } }));
+  if (r) aviso(e.target.checked ? "Nitidez automática ligada para os próximos PDFs." : "Nitidez automática desligada: o PDF usa a arte do cliente como veio.");
 });
 $("#btn-salvar-cat").addEventListener("click", async () => {
   const formatos = [["#cat-red", "redondo"], ["#cat-qua", "quadrado"]].filter(([i]) => $(i).checked).map(([, f]) => f);

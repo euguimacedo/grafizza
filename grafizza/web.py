@@ -7,7 +7,7 @@ from pathlib import Path
 
 from flask import Flask, jsonify, request, send_file, abort, Response
 
-from . import NOME_APP, __version__, artes, config, importacao, paginacao, pdfgen, registro, skus, store
+from . import NOME_APP, __version__, artes, config, importacao, melhorar, paginacao, pdfgen, registro, skus, store
 from . import gabaritos as gab
 from . import lote as L
 
@@ -237,6 +237,46 @@ def item_arte(lid, iid):
     return jsonify(L.analisar(lote))
 
 
+@app.post("/api/imagem/melhorar")
+def imagem_melhorar():
+    """Melhorar arte com IA (em segundo plano). Devolve o id da tarefa."""
+    c = (request.get_json() or {}).get("caminho", "")
+    p = Path(c)
+    if p.suffix.lower() not in artes.EXTENSOES or not p.exists():
+        raise ValueError("Arte não encontrada.")
+    return jsonify({"tarefa": melhorar.iniciar(str(p))})
+
+
+@app.get("/api/imagem/melhorar/<tid>")
+def imagem_melhorar_estado(tid):
+    t = melhorar.TAREFAS.get(tid)
+    if not t:
+        abort(404)
+    return jsonify(t)
+
+
+@app.post("/api/lotes/<lid>/itens/<iid>/arte-melhorada")
+def item_arte_melhorada(lid, iid):
+    """Usa a arte melhorada pela IA ({caminho}) ou volta à original ({voltar: true}). O ajuste é mantido."""
+    lote = _lote(lid)
+    it = L.item(lote, iid)
+    a = it.get("arte") or {}
+    d = request.get_json() or {}
+    if d.get("voltar"):
+        if not a.get("original"):
+            raise ValueError("Esta arte não foi melhorada.")
+        a["caminho"] = a.pop("original")
+    else:
+        novo = Path(d.get("caminho", ""))
+        if not novo.exists() or not novo.resolve().is_relative_to(config.sub("artes_melhoradas").resolve()):
+            raise ValueError("Arte melhorada não encontrada.")
+        a.setdefault("original", a.get("caminho"))
+        a["caminho"] = str(novo)
+    it["arte"] = a
+    L.salvar(lote)
+    return jsonify(L.analisar(lote))
+
+
 @app.post("/api/lotes/<lid>/aplicar-arte")
 def aplicar_arte(lid):
     """Aplica intencionalmente a mesma arte (e ajuste) a vários itens."""
@@ -431,7 +471,7 @@ def pasta_saida_set():
 @app.post("/api/config")
 def config_set():
     d = request.get_json()
-    permitido = {k: d[k] for k in ("completar_folha_padrao", "modelo_legenda") if k in d}
+    permitido = {k: d[k] for k in ("completar_folha_padrao", "modelo_legenda", "nitidez_auto") if k in d}
     if "pasta_saida" in d:
         config.definir_pasta_saida(d["pasta_saida"] or None)
     return jsonify(store.atualizar_config(**permitido))
@@ -454,7 +494,7 @@ def legenda_previa():
 def catalogo_get():
     cat = skus.catalogo()
     return jsonify({"catalogo": cat, "cobertura": paginacao.cobertura(cat, gab.listar()),
-                    "completar_folha_padrao": L.completar_padrao()})
+                    "completar_folha_padrao": L.completar_padrao(), "nitidez_auto": melhorar.nitidez_ligada()})
 
 
 @app.put("/api/catalogo")
