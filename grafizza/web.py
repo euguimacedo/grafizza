@@ -1,5 +1,7 @@
 """Servidor local (somente 127.0.0.1) que serve a tela do Grafizza."""
+import json
 import os
+import threading
 import sys
 import tempfile
 import uuid
@@ -361,15 +363,52 @@ def previa_folha(lid, iid):
         plano = paginacao.planejar(gab.capacidade(g), g, todos, True)
     pagina = max(1, min(int(request.args.get("pagina", 1)), len(plano["folhas"])))
     if request.args.get("ajuste"):
-        import json
         it["ajuste"] = {**json.loads(request.args["ajuste"]), "editado": True}  # prévia do que está no editor
-    tmp = config.sub("cache") / f"prev_{uuid.uuid4().hex[:8]}.pdf"
     gabs = {x["id"]: x for x in todos}
-    pdfgen.gerar_pdf_item(it, plano, gabs, tmp, apenas_paginas=[pagina - 1])
-    png = pdfgen.renderizar_png(tmp, 0, largura)
-    tmp.unlink(missing_ok=True)
-    return Response(png, mimetype="image/png", headers={"X-Total-Paginas": str(len(plano["folhas"])),
-                                                      "X-PLT": plano["folhas"][pagina - 1]["plt"] or ""})
+    cab = {"X-Total-Paginas": str(len(plano["folhas"])), "X-PLT": plano["folhas"][pagina - 1]["plt"] or "",
+           "Cache-Control": "no-store"}
+    # a mesma folha (mesma arte, ajuste, molde e configurações) não é montada de novo: reabrir e dar zoom é instantâneo
+    st = Path(caminho).stat()
+    cfg = store.carregar_config()
+    chave = json.dumps([it, plano["folhas"][pagina - 1], gabs.get(plano["folhas"][pagina - 1]["gabarito_id"]),
+                        st.st_mtime, st.st_size, cfg.get("modelo_legenda"), cfg.get("nitidez_auto")],
+                       sort_keys=True, default=str)
+    pdf = _PREVIAS.pegar(("pdf", chave))
+    if pdf is None:
+        tmp = config.sub("cache") / f"prev_{uuid.uuid4().hex[:8]}.pdf"
+        pdfgen.gerar_pdf_item(it, plano, gabs, tmp, apenas_paginas=[pagina - 1])
+        pdf = tmp.read_bytes()
+        tmp.unlink(missing_ok=True)
+        _PREVIAS.por(("pdf", chave), pdf)
+    img = _PREVIAS.pegar(("img", chave, largura))
+    if img is None:
+        img = pdfgen.renderizar_png(pdf, 0, largura, "JPEG")
+        _PREVIAS.por(("img", chave, largura), img)
+    return Response(img, mimetype="image/jpeg", headers=cab)
+
+
+class _Cache:
+    """Guarda as últimas prévias montadas (memória limitada)."""
+    def __init__(self, maximo=40):
+        from collections import OrderedDict
+        self.d, self.maximo, self.lock = OrderedDict(), maximo, threading.Lock()
+
+    def pegar(self, k):
+        with self.lock:
+            if k in self.d:
+                self.d.move_to_end(k)
+                return self.d[k]
+        return None
+
+    def por(self, k, v):
+        with self.lock:
+            self.d[k] = v
+            self.d.move_to_end(k)
+            while len(self.d) > self.maximo:
+                self.d.popitem(last=False)
+
+
+_PREVIAS = _Cache()
 
 
 # --------------------------------------------------------------------------- geração

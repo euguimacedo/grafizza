@@ -627,34 +627,39 @@ function mostrarResultado(r) {
 const ED = { item: null, img: null, aj: null, gab: null, pagina: 1, total: 1, gotas: false };
 function gabDoItem(i) { return S.gabaritos.find((g) => i.gabarito && g.id === i.gabarito.id); }
 async function abrirEditor(id) {
-  S.gabaritos = (await tenta(() => api("/api/gabaritos"))) || S.gabaritos;   // sempre atualizado (molde novo)
   const i = S.lote.itens.find((x) => x.id === id);
+  // abre na hora com os moldes já carregados; só espera a lista se ainda não tiver o molde deste pedido
+  const novos = tenta(() => api("/api/gabaritos")).then((g) => { if (g) S.gabaritos = g; return g; });
+  if (!S.gabaritos || !gabDoItem(i)) await novos;
   // sem molde cadastrado, o adesivo ainda aparece com o tamanho e o formato do pedido (sangria padrão de 1 mm)
   ED.item = i; ED.pagina = 1;
   ED.gab = gabDoItem(i) || (i.tamanho_mm ? { corte_mm: { largura: i.tamanho_mm, altura: i.tamanho_mm }, sangria_mm: 1, formato: i.formato || "quadrado", provisorio: true } : null);
   // padrão "auto": o conteúdo da arte entra inteiro dentro do corte; fundo e sangria com a cor de fundo da arte
   const padrao = { modo: "auto", encaixe: "cobrir", zoom: 1, dx: 0, dy: 0, cor: (i.ajuste || {}).cor || "#ffffff", cor_definida: false };
   ED.aj = i.ajuste && i.ajuste.editado ? Object.assign(padrao, i.ajuste) : padrao;
-  ED.auto = null;
+  ED.auto = null; ED.prontos = [];
   if (i.arte && i.arte.caminho && ED.gab) {
-    api(`/api/imagem/enquadrar?caminho=${encodeURIComponent(i.arte.caminho)}&formato=${ED.gab.formato}&largura=${ED.gab.corte_mm.largura}&altura=${ED.gab.corte_mm.altura}&sangria=${ED.gab.sangria_mm ?? 1}`)
+    ED.prontos.push(api(`/api/imagem/enquadrar?caminho=${encodeURIComponent(i.arte.caminho)}&formato=${ED.gab.formato}&largura=${ED.gab.corte_mm.largura}&altura=${ED.gab.corte_mm.altura}&sangria=${ED.gab.sangria_mm ?? 1}`)
       .then((e) => {
         ED.auto = e; if (!ED.aj.cor_definida) { ED.aj.cor = e.cor; syncCampos(); }
         desenharAdesivo();
-      });
+      }).catch(() => {}));
   }
   $("#modal-titulo").textContent = `Pedido ${i.pedido} · ${fraseProduto(i)}`;
   $("#modal").hidden = false;
   ED.img = null;
   if (i.arte && i.arte.caminho) {
-    const im = new Image(); im.onload = () => { ED.img = im; desenharOriginal(); desenharAdesivo(); };
+    const im = new Image();
+    ED.prontos.push(new Promise((ok) => { im.onload = () => { ED.img = im; desenharOriginal(); desenharAdesivo(); ok(); }; im.onerror = ok; }));
     im.src = `/api/imagem?original=1&caminho=${encodeURIComponent(i.arte.caminho)}`;
     api(`/api/imagem/info?caminho=${encodeURIComponent(i.arte.caminho)}`).then((inf) => {
       ED.info = inf; $("#info-img").textContent = `${inf.largura_px} × ${inf.altura_px} px · ${inf.formato} · ${inf.tamanho_arquivo < 1048576 ? Math.max(1, Math.round(inf.tamanho_arquivo / 1024)) + " KB" : (inf.tamanho_arquivo / 1048576).toFixed(1).replace(".", ",") + " MB"}`;
       if (!ED.aj.cor_definida && !(i.ajuste && i.ajuste.cor)) { ED.aj.cor = inf.cor_borda; syncCampos(); desenharAdesivo(); }
     });
   }
-  syncCampos(); desenharAdesivo(); atualizarFolha();
+  syncCampos(); desenharAdesivo();
+  // o adesivo da esquerda vem primeiro; a folha inteira começa a montar logo depois (sem disputar o processador)
+  Promise.race([Promise.all(ED.prontos || []), new Promise((ok) => setTimeout(ok, 1500))]).then(() => { if (ED.item === i) atualizarFolha(); });
   mostrarMelhorar();
 }
 /* Melhorar arte com IA: roda no computador; o resultado só é usado depois da comparação antes/depois */
@@ -832,12 +837,16 @@ async function atualizarFolha() {
   }
   const url = `/api/lotes/${S.lote.id}/itens/${i.id}/previa.png?pagina=${ED.pagina}&largura=1100&ajuste=${encodeURIComponent(JSON.stringify(ED.aj))}`;
   $("#folha-plt").textContent = "montando a folha…";
+  ED.urlFolha = url;
   const r = await fetch(url);
   if (!r.ok) { $("#folha-plt").textContent = "sem prévia"; return; }
   ED.total = +(r.headers.get("X-Total-Paginas") || 1);
   ZOOM.urlAlta = url.replace("largura=1100", "largura=3400"); ZOOM.alta = false;
+  if (url !== ED.urlFolha) return;               // outra folha foi pedida enquanto esta carregava
   await trocarImagemFolha(URL.createObjectURL(await r.blob()));
   zoomAjustar();
+  // já busca a versão em alta resolução: o zoom fica nítido na hora
+  if (!ZOOM.carregandoAlta) carregarAlta();
   $("#pg-num").textContent = ` folha ${ED.pagina} de ${ED.total} `;
   $("#folha-plt").textContent = "Arquivo de corte: " + (r.headers.get("X-PLT") || i.gabarito.plt) + (i.gabarito.status === "demonstracao" ? " (molde de exemplo)" : "");
 }
@@ -858,11 +867,14 @@ function aplicarZoom() {
   $("#zoom-nivel").textContent = `${Math.round(ZOOM.z * 100)}%`;
   if (ZOOM.z > 1.4 && !ZOOM.alta && !ZOOM.carregandoAlta && ZOOM.urlAlta) carregarAlta();
 }
-async function carregarAlta() {   // ao ampliar, troca pela imagem em alta resolução para dar para ler as letras miúdas
+async function carregarAlta() {   // troca pela imagem em alta resolução (letras miúdas nítidas no zoom)
+  const url = ZOOM.urlAlta;
   ZOOM.carregandoAlta = true;
-  const r = await fetch(ZOOM.urlAlta).catch(() => null);
-  if (r && r.ok) { await trocarImagemFolha(URL.createObjectURL(await r.blob())); ZOOM.alta = true; aplicarZoom(); }
+  const r = await fetch(url).catch(() => null);
+  // só troca se ainda for a mesma folha (o ajuste pode ter mudado enquanto carregava)
+  if (r && r.ok && url === ZOOM.urlAlta) { await trocarImagemFolha(URL.createObjectURL(await r.blob())); ZOOM.alta = true; aplicarZoom(); }
   ZOOM.carregandoAlta = false;
+  if (url !== ZOOM.urlAlta && ZOOM.urlAlta && !ZOOM.alta) carregarAlta();
 }
 function zoomAjustar() {
   const e = encaixe();

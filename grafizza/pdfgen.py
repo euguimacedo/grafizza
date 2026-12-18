@@ -252,17 +252,21 @@ def gerar_pdf_item(item, plano, gabs_por_id, destino, apenas_paginas=None, repos
     return {"paginas": len(indices), "dpi_efetivo": round(geo["dpi"]) if geo else None}
 
 
-def renderizar_png(pdf, pagina=0, largura_px=900) -> bytes:
-    """Renderiza uma página do PDF (somente para a prévia na tela)."""
+def renderizar_png(pdf, pagina=0, largura_px=900, formato="PNG") -> bytes:
+    """Renderiza uma página do PDF (somente para a prévia na tela). pdf: caminho ou bytes.
+    formato "JPEG" é bem mais rápido para a prévia grande (zoom)."""
     import io
     import pypdfium2 as pdfium
-    doc = pdfium.PdfDocument(str(pdf))
+    doc = pdfium.PdfDocument(pdf if isinstance(pdf, (bytes, bytearray)) else str(pdf))
     try:
         pg = doc[pagina]
         escala = largura_px / pg.get_width()
         img = pg.render(scale=escala).to_pil()
         buf = io.BytesIO()
-        img.save(buf, "PNG")
+        if formato == "JPEG":
+            img.convert("RGB").save(buf, "JPEG", quality=90, optimize=False)
+        else:
+            img.save(buf, "PNG")
         return buf.getvalue()
     finally:
         doc.close()
