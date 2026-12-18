@@ -10,11 +10,12 @@ import datetime as _dt
 
 from . import config, store
 
-PADRAO_VERSAO = 2
+PADRAO_VERSAO = 3
 
 PADRAO = [
     {"titulo": "Equipamentos", "itens": [
-        ["Plotter de recorte", "Bannercut CamPro A3 Pro – WMS Single Head (usada)", "Uma das plotters da produção"],
+        ["Plotter de recorte", "Bannercut CamPro A3 Pro – WMS Single Head (usada)", "Adesivos (meio corte). Configurações nas partes de Corte abaixo"],
+        ["Plotter de recorte 2", "CamPro A3 Pro – WMS Hybrid Dual Head", "Tags: corte total e vinco. Perfil próprio na parte \"Plotter 2\" (a validar)"],
         ["Impressora", "Konica Minolta C368 (driver PS)", ""],
         ["Papel", "Colacril Couchê 80 g / ADC200 / 90 g, 190 g/m², SRA3 320 × 450 mm", ""],
     ]},
@@ -84,6 +85,23 @@ PADRAO = [
         ["Advanced Options → Alarm after completion", "Marcado", ""],
         ["Advanced Options → Overspeed mode", "Desmarcado", ""],
         ["Roletes de pressão", "Pressionados", ""],
+    ]},
+    {"titulo": "Plotter 2: CamPro A3 Pro – WMS Hybrid Dual Head (tags: corte total e vinco)", "itens": [
+        ["Uso", "Tags com corte total; vinco quando precisar", ""],
+        ["Como corta", "?", "U Disk ou cabo/Wi-Fi"],
+        ["Lâmina de corte total: cor/ângulo", "?", ""],
+        ["Lâmina de corte total: exposição", "?", "Tem que atravessar o papel inteiro"],
+        ["Ferramenta de vinco", "?", ""],
+        ["Force/Speed → SPEED (corte total)", "?", ""],
+        ["Force/Speed → FORCE (corte total)", "?", ""],
+        ["Force do vinco", "?", ""],
+        ["CameraCut → Configure Dual Blades (Left Tool / Right Tool)", "?", "Qual ferramenta fica em cada lado e qual corta primeiro"],
+        ["CameraCut → Blade Offset / OverCut / Turn knife", "?", "Validar se é igual à Single Head (0,35 / 0,00 / desmarcado)"],
+        ["CameraCut → Simplified blade direction", "?", "Na Single Head: desmarcado"],
+        ["Cor do contorno de corte total no Corel", "?", ""],
+        ["Cor do contorno de vinco no Corel", "?", ""],
+        ["Pontes (pontinhas) para o cliente destacar da folha", "?", "Largura e quantidade de pontes por círculo/quadrado"],
+        ["Advanced Options (painel)", "?", "Anotar as opções que ficaram marcadas"],
     ]},
     {"titulo": "Impressão: Adobe Acrobat (janela Imprimir)", "itens": [
         ["Programa para abrir o PDF", "Adobe Acrobat (botão Abrir PDF do Grafizza)", "O Chrome deixa a impressão lenta e menos nítida"],

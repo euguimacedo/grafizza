@@ -137,3 +137,14 @@ def test_ajustes_validados_novidades_nao_apagam_o_que_o_operador_escreveu(tmp_pa
     assert "Turn knife" in val                       # linha nova incluída
     assert any("Auto Fill" in s["titulo"] for s in d["secoes"])   # parte nova incluída
     assert V.carregar()["versao_padrao"] == V.PADRAO_VERSAO
+
+
+
+def test_ajustes_validados_perfil_plotter_2(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAFIZZA_DADOS", str(tmp_path / "dados"))
+    from grafizza import ajustes_validados as V
+    d = V.carregar()
+    p2 = next(s for s in d["secoes"] if s["titulo"].startswith("Plotter 2"))
+    assert all(V._pendente(i["valor"]) for i in p2["itens"][1:])      # tudo a validar
+    eq = next(s for s in d["secoes"] if s["titulo"] == "Equipamentos")
+    assert any("Hybrid Dual Head" in i["valor"] for i in eq["itens"])
