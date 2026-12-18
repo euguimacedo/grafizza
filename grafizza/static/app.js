@@ -699,7 +699,7 @@ function desenharAdesivo() {
     $("#folha-info").innerHTML = d < 300
       ? `· <span class="st erro">⚠ Arte ${px} · ≈ ${d} dpi: pequena, pode sair borrada. Peça a imagem original ao cliente.</span>`
       : `· <span class="st ${d < 450 ? "atencao" : "ok"}" title="Resolução da arte no tamanho em que vai ser impressa">Arte ${px} · ≈ ${d} dpi${d < 450 ? " (aceitável)" : " (boa)"}</span>`;
-    if (auto && ED.auto.redonda) $("#folha-info").innerHTML += ` <span class="st info" title="A arte já veio redonda: a borda dela fica na linha de corte e o desenho da borda continua na sangria, sem filete branco">◯ Arte redonda: borda no corte, sangria continuada</span>`;
+    if (auto && ED.auto.redonda) $("#folha-info").innerHTML += ` <span class="st info" style="white-space:nowrap" title="A arte já veio redonda: ela fica do mesmo tamanho, com a borda na linha de corte, e a sangria recebe uma cópia idêntica da borda">◯ Arte redonda: borda repetida na sangria</span>`;
   }
   c.restore();
   c.setLineDash([5, 4]); c.strokeStyle = "red"; c.lineWidth = 1; forma(cw, ch); c.stroke(); c.setLineDash([]);

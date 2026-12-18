@@ -12,16 +12,16 @@ Como funciona:
 Se a borda não for uniforme (foto, degradê), quase tudo vira conteúdo e a imagem inteira entra no corte.
 
 Arte que já vem redonda (o cliente mandou o adesivo pronto, círculo encostando na borda da imagem):
-no adesivo redondo, a borda do círculo da arte vai exatamente na linha de corte e a sangria continua o
-desenho da borda para fora (estende cada raio), em vez de pintar de uma cor só. Assim não sobra filete
-branco se o corte variar um pouco, e a borda da arte não é cortada.
+no adesivo redondo, a arte fica do mesmo tamanho, com a borda do círculo na linha de corte, e a sangria
+recebe uma cópia idêntica do pedaço da borda, espelhada para fora (como se a borda continuasse). Assim não
+sobra filete branco se o corte variar um pouco e nada da arte é ampliado ou distorcido.
 """
 import hashlib
 import math
 import os
 from functools import lru_cache
 
-from PIL import Image, ImageFilter, ImageOps
+from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
 from . import config
 
@@ -122,8 +122,58 @@ def _circulo(dpx, bbox, w, h):
                 fora += 1
     if fora > 0.01 * math.pi * r * r:
         return None
-    bons, raios = 1, 1
-    return (cx, cy, r) if bons >= 0.9 * raios else None
+    return _ajustar_circulo(dpx, cx, cy, r, w, h)
+
+
+def _ajustar_circulo(dpx, cx, cy, r, w, h):
+    """Centro e raio exatos pela borda externa (mínimos quadrados nos pontos mais externos)."""
+    pts = []
+    for i in range(240):
+        a = 2 * math.pi * i / 240
+        ca, sa = math.cos(a), math.sin(a)
+        d = r * 1.08
+        while d > r * 0.85:
+            x, y = cx + ca * d, cy + sa * d
+            if 0 <= int(x) < w and 0 <= int(y) < h and dpx[int(x), int(y)]:
+                pts.append((x, y, d))
+                break
+            d -= 0.25
+    if len(pts) < 60:
+        return cx, cy, r
+    pts.sort(key=lambda p: -p[2])
+    pts = pts[: len(pts) // 2]          # só os que bateram na borda (as listras claras dão pontos mais dentro)
+    # círculo de Kasa: x² + y² + D x + E y + F = 0
+    sxx = sxy = syy = sx = sy = sxz = syz = sz = 0.0
+    n = len(pts)
+    for x, y, _ in pts:
+        z = x * x + y * y
+        sxx += x * x; sxy += x * y; syy += y * y; sx += x; sy += y
+        sxz += x * z; syz += y * z; sz += z
+    m = [[sxx, sxy, sx], [sxy, syy, sy], [sx, sy, n]]
+    b = [-sxz, -syz, -sz]
+    try:
+        D, E, F = _resolver3(m, b)
+    except ZeroDivisionError:
+        return cx, cy, r
+    ncx, ncy = -D / 2, -E / 2
+    nr = math.sqrt(max(ncx * ncx + ncy * ncy - F, 0))
+    if abs(nr - r) > 0.08 * r or math.hypot(ncx - cx, ncy - cy) > 0.08 * r:
+        return cx, cy, r
+    return ncx, ncy, nr
+
+
+def _resolver3(m, b):
+    m = [row[:] + [v] for row, v in zip(m, b)]
+    for c in range(3):
+        piv = max(range(c, 3), key=lambda i: abs(m[i][c]))
+        m[c], m[piv] = m[piv], m[c]
+        if abs(m[c][c]) < 1e-12:
+            raise ZeroDivisionError
+        for i in range(3):
+            if i != c:
+                f = m[i][c] / m[c][c]
+                m[i] = [a - f * bb for a, bb in zip(m[i], m[c])]
+    return [m[i][3] / m[i][i] for i in range(3)]
 
 
 def estendida(caminho, circulo_px, escala_mm_px, raio_total_mm, dpi_max=600):
@@ -143,24 +193,36 @@ def estendida(caminho, circulo_px, escala_mm_px, raio_total_mm, dpi_max=600):
         return str(destino), lado_mm
     with Image.open(caminho) as im:
         im = _rgb(im)
-    r_in = r * 0.96                                          # logo dentro da borda (sem o serrilhado)
+    borda = r * 0.985                                        # logo dentro da borda (sem o serrilhado)
     src_por_out = (lado_mm / n) / escala_mm_px               # pixels da original por pixel de saída
 
-    def fonte(u, v):
-        x, y = (u - n / 2) * src_por_out, (v - n / 2) * src_por_out
-        d = math.hypot(x, y)
-        if d > r_in:
-            x, y = x * r_in / d, y * r_in / d
-        return cx + x, cy + y
+    def malha(fonte, passo=4):
+        out = []
+        for v in range(0, n, passo):
+            for u in range(0, n, passo):
+                u1, v1 = min(u + passo, n), min(v + passo, n)
+                out.append(((u, v, u1, v1), fonte(u, v) + fonte(u, v1) + fonte(u1, v1) + fonte(u1, v)))
+        return out
 
-    passo = 8
-    malha = []
-    for v in range(0, n, passo):
-        for u in range(0, n, passo):
-            u1, v1 = min(u + passo, n), min(v + passo, n)
-            q = fonte(u, v) + fonte(u, v1) + fonte(u1, v1) + fonte(u1, v)
-            malha.append(((u, v, u1, v1), q))
-    out = im.transform((n, n), Image.MESH, malha, resample=Image.BICUBIC)
+    def direto(u, v):
+        return cx + (u - n / 2) * src_por_out, cy + (v - n / 2) * src_por_out
+
+    def espelho(u, v):
+        # ponto fora da borda pega o ponto espelhado logo dentro dela, no mesmo raio (pedaço idêntico)
+        x, y = (u - n / 2) * src_por_out, (v - n / 2) * src_por_out
+        d = math.hypot(x, y) or 1e-9
+        alvo = max(2 * borda - d, r * 0.5)
+        return cx + x * alvo / d, cy + y * alvo / d
+
+    base = im.transform((n, n), Image.MESH, malha(direto, 32), resample=Image.BICUBIC, fillcolor=(255, 255, 255))
+    refl = im.transform((n, n), Image.MESH, malha(espelho), resample=Image.BICUBIC, fillcolor=(255, 255, 255))
+    # máscara do círculo (com antisserrilhado): dentro fica a arte original, fora o espelho da borda
+    ss = 4
+    mask = Image.new("L", (n * ss, n * ss), 0)
+    rb = borda / src_por_out * ss
+    ImageDraw.Draw(mask).ellipse([n * ss / 2 - rb, n * ss / 2 - rb, n * ss / 2 + rb, n * ss / 2 + rb], fill=255)
+    mask = mask.resize((n, n), Image.LANCZOS)
+    out = Image.composite(base, refl, mask)
     tmp = destino.with_suffix(".tmp.png")
     out.save(tmp, "PNG")
     os.replace(tmp, destino)
@@ -178,11 +240,11 @@ def calcular(caminho, formato: str, corte_w_mm: float, corte_h_mm: float, margem
     caber inteiro dentro do corte. dx positivo = direita, dy positivo = para baixo."""
     a = analisar(caminho)
     if formato == "redondo" and a.get("circular"):
-        # arte redonda pronta: a borda do círculo vai na linha de corte (0,2 mm para fora) e a sangria
-        # continua o desenho da borda
+        # arte redonda pronta: mesmo tamanho, borda do círculo na linha de corte; a sangria recebe o
+        # pedaço da borda espelhado para fora
         cx, cy, r = a["circulo_px"]
         raio_corte = min(corte_w_mm, corte_h_mm) / 2
-        escala = (raio_corte + 0.2) / r
+        escala = raio_corte / r
         img, lado = estendida(str(caminho), (cx, cy, r), escala, raio_corte + sangria_mm + 0.5)
         return {
             "escala_mm_px": escala, "largura_mm": lado, "altura_mm": lado, "dx_mm": 0.0, "dy_mm": 0.0,
