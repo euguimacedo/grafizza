@@ -467,32 +467,40 @@ def _cor_canal(nome):
 
 
 def _selo_canal(canal, estilo):
-    """Célula do canal na lista em PDF: "Shopee (UpSeller)" vira um selo laranja + um azul."""
+    """Célula do canal na lista em PDF: a mesma pílula da tela ("Shopee" laranja + "UpSeller" azul, lado a lado)."""
     from reportlab.lib import colors
-    from reportlab.lib.styles import ParagraphStyle
-    from reportlab.platypus import Paragraph, Table, TableStyle
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+    from reportlab.platypus import Flowable, Paragraph
     m = re.match(r"^(.*?)\s*\((UpSeller)\)\s*$", canal, re.I)
     partes = [m.group(1), "UpSeller"] if m else [canal]
     cores = [_cor_canal(p) for p in partes]
     if not canal or not cores[0]:
         return Paragraph(canal, estilo)
-    from reportlab.pdfbase.pdfmetrics import stringWidth
-    # um selo por linha: o canal em cima e, se veio pelo UpSeller, o selo azul embaixo
-    linhas_t, est = [], []
-    for i, (p, (fundo, cor)) in enumerate(zip(partes, cores)):
-        tam = 7 if i else 8
-        st = ParagraphStyle(f"c{i}", parent=estilo, fontName="Helvetica-Bold", textColor=colors.HexColor(cor),
-                            fontSize=tam, leading=tam + 1.5, wordWrap=None)
-        larg = stringWidth(p, "Helvetica-Bold", tam) + 9
-        sub = Table([[Paragraph(p, st)]], colWidths=[larg], hAlign="LEFT")
-        sub.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), colors.HexColor(fundo)),
-                                 ("LEFTPADDING", (0, 0), (-1, -1), 4.5), ("RIGHTPADDING", (0, 0), (-1, -1), 4.5),
-                                 ("TOPPADDING", (0, 0), (-1, -1), 1), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5)]))
-        linhas_t.append([sub])
-    t = Table(linhas_t, hAlign="LEFT")
-    t.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-                           ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 1.5)]))
-    return t
+    fonte, tams, pad, alt = "Helvetica-Bold", [7.5, 6.8], 4.2, 12.5
+    larg = [stringWidth(p, fonte, tams[min(i, 1)]) + 2 * pad for i, p in enumerate(partes)]
+
+    class Pilula(Flowable):
+        def wrap(self, aw, ah):
+            return sum(larg), alt
+
+        def draw(self):
+            c = self.canv
+            w = sum(larg)
+            c.saveState()
+            caminho = c.beginPath()
+            caminho.roundRect(0, 0, w, alt, alt / 2)
+            c.clipPath(caminho, stroke=0, fill=0)
+            x = 0
+            for i, (p, (fundo, cor)) in enumerate(zip(partes, cores)):
+                c.setFillColor(colors.HexColor(fundo))
+                c.rect(x, 0, larg[i] + (0.6 if i < len(partes) - 1 else 0), alt, stroke=0, fill=1)
+                c.setFillColor(colors.HexColor(cor))
+                c.setFont(fonte, tams[min(i, 1)])
+                c.drawString(x + pad, alt / 2 - tams[min(i, 1)] * 0.35, p)
+                x += larg[i]
+            c.restoreState()
+
+    return Pilula()
 
 
 def _lista_pdf(caminho, linhas, lote, ignorados):
@@ -514,7 +522,7 @@ def _lista_pdf(caminho, linhas, lote, ignorados):
     grupos = {}
     for l in linhas:
         grupos.setdefault(l.get("grupo"), []).append(l)
-    larguras = [225, 38, 40, 112, 150, 82, 48, 50, 45]          # soma 790 pt (A4 deitado, margens de 24 pt)
+    larguras = [240, 36, 40, 96, 130, 105, 48, 50, 45]          # soma 790 pt (A4 deitado, margens de 24 pt)
     for _, ls in grupos.items():
         tot = sum(x["folhas_neste_plt"] for x in ls)
         plt, pasta_g = ls[0]["plt"], ls[0].get("pasta_grupo", "")
