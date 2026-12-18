@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <!-- conta-gotas (desenho próprio do Grafizza). A ponta fica em (7,25): é ali que a cor é pega. -->
+  <g transform="rotate(45 16 16)" stroke="#fff" stroke-width="2.4" stroke-linejoin="round" fill="#fff">
+    <rect x="12.5" y="1" width="7" height="9" rx="3.5"/>
+    <rect x="10.5" y="8.5" width="11" height="3.2" rx="1.6"/>
+    <rect x="14" y="11.5" width="4" height="13"/>
+    <path d="M14 24.3 L16 29 L18 24.3 Z"/>
+  </g>
+  <g transform="rotate(45 16 16)" fill="#1d1d1f">
+    <rect x="12.5" y="1" width="7" height="9" rx="3.5"/>
+    <rect x="10.5" y="8.5" width="11" height="3.2" rx="1.6"/>
+    <path d="M14 11.5 h4 v13 h-4 z M15 13 v10 h2 v-10 z" fill-rule="evenodd"/>
+    <path d="M15 17 h2 v6 h-2 z"/>
+    <path d="M14 24.3 L16 29 L18 24.3 Z"/>
+  </g>
+  <path d="M4.2 27.6 C4.2 27.6 2.4 29.6 2.4 30.5 a1.8 1.8 0 0 0 3.6 0 C6 29.6 4.2 27.6 4.2 27.6 Z" fill="#1d1d1f" stroke="#fff" stroke-width="1"/>
+</svg>

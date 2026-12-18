@@ -799,10 +799,10 @@ $("#cv-original").addEventListener("click", (e) => {
   const px = $("#cv-original").getContext("2d").getImageData(Math.floor(e.clientX - r.left), Math.floor(e.clientY - r.top), 1, 1).data;
   if (px[3] === 0) return;
   ED.aj.cor = "#" + [px[0], px[1], px[2]].map((v) => v.toString(16).padStart(2, "0")).join("");
-  ED.aj.cor_definida = true; ED.gotas = false; $("#cv-original").classList.remove("gotas"); $("#dica-conta-gotas").hidden = true;
+  ED.aj.cor_definida = true; ED.gotas = false; $("#cv-original").classList.remove("gotas"); $("#btn-conta-gotas").classList.remove("ativo"); $("#dica-conta-gotas").hidden = true;
   syncCampos(); desenharAdesivo();
 });
-$("#btn-conta-gotas").addEventListener("click", () => { ED.gotas = !ED.gotas; $("#cv-original").classList.toggle("gotas", ED.gotas); $("#dica-conta-gotas").hidden = !ED.gotas; });
+$("#btn-conta-gotas").addEventListener("click", () => { ED.gotas = !ED.gotas; $("#cv-original").classList.toggle("gotas", ED.gotas); $("#btn-conta-gotas").classList.toggle("ativo", ED.gotas); $("#dica-conta-gotas").hidden = !ED.gotas; });
 $("#btn-cor-borda").addEventListener("click", () => { if (ED.info) { ED.aj.cor = ED.info.cor_borda; ED.aj.cor_definida = true; syncCampos(); desenharAdesivo(); } });
 $("#aj-cor").addEventListener("input", (e) => { ED.aj.cor = e.target.value; ED.aj.cor_definida = true; $("#aj-cor-txt").value = e.target.value; desenharAdesivo(); });
 $("#aj-cor-txt").addEventListener("change", (e) => { const v = e.target.value.trim(); if (/^#?[0-9a-f]{6}$/i.test(v)) { ED.aj.cor = v.startsWith("#") ? v : "#" + v; ED.aj.cor_definida = true; syncCampos(); desenharAdesivo(); } });
