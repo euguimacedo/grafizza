@@ -314,3 +314,29 @@ button.perigo:hover { background: #fdecea; }
 .modal-topo { padding: 10px 20px; }
 .editor { gap: 6px; }
 .acoes-editor #btn-salvar-ajuste { margin-left: auto; }
+
+/* adesivo é o quadro principal; imagem do cliente menor */
+.editor { flex: 0 0 520px; }
+#cv-adesivo { width: 290px; height: 290px; }
+.ades-campos { gap: 10px; }
+.ades-campos .linha { flex-wrap: nowrap; gap: 6px; }
+.ades-campos input[type=number] { width: 62px !important; }
+.dica-adesivo { margin: 0; font-size: 12.5px; }
+#cv-original { height: 120px; }
+.orig-cor { gap: 5px; padding: 7px 8px; }
+.orig-cor input[type=color] { height: 30px; }
+.orig-cor button { padding: 5px 8px; }
+.modal-corpo { padding: 10px 20px 12px; }
+#cv-adesivo { width: 276px; height: 276px; }
+.editor { gap: 5px; }
+.ades-campos { gap: 6px; }
+.ades-campos label { gap: 2px; }
+#cv-original-caixa h4 { margin: 2px 0 4px; }
+.orig-zoom { margin-top: 4px; }
+/* em tela larga, a janela ocupa a altura da tela e a folha inteira usa o espaço que sobrar (sem rolar) */
+@media (min-width: 1101px) {
+  #modal .modal-caixa { height: 96vh; display: flex; flex-direction: column; }
+  #modal .modal-corpo { flex: 1 1 auto; min-height: 0; }
+  #modal .folha { display: flex; flex-direction: column; min-height: 0; }
+  #folha-vista { flex: 1 1 auto; height: auto; min-height: 260px; }
+}
