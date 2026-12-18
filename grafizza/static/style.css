@@ -313,3 +313,4 @@ button.perigo:hover { background: #fdecea; }
 .orig-cor button { white-space: nowrap; padding: 6px 8px; font-size: 13.5px; }
 .modal-topo { padding: 10px 20px; }
 .editor { gap: 6px; }
+.acoes-editor #btn-salvar-ajuste { margin-left: auto; }
