@@ -1,6 +1,5 @@
 """Servidor local (somente 127.0.0.1) que serve a tela do Grafizza."""
 import os
-import subprocess
 import sys
 import tempfile
 import uuid
@@ -394,12 +393,8 @@ def abrir_pasta():
     p = request.get_json()["caminho"]
     if not Path(p).exists():
         raise ValueError("Pasta não encontrada.")
-    if sys.platform.startswith("win"):
-        os.startfile(p)  # noqa: S606
-    elif sys.platform == "darwin":
-        subprocess.Popen(["open", p])
-    else:
-        subprocess.Popen(["xdg-open", p])
+    from . import janelas
+    janelas.abrir_pasta(p)
     return jsonify({"ok": True})
 
 
