@@ -566,7 +566,19 @@ def skus_put():
 # --------------------------------------------------------------------------- gabaritos
 @app.get("/api/gabaritos")
 def gabs():
-    return jsonify([{**g, "capacidade": gab.capacidade(g), "validacao": gab.validar(g)} for g in gab.listar()])
+    return jsonify([{**g, "capacidade": gab.capacidade(g), "validacao": gab.validar(g), "base_info": _base_info(g)}
+                    for g in gab.listar()])
+
+
+def _base_info(g):
+    """Quando o PDF do molde foi atualizado (para mostrar data e hora, como na conferência do PLT)."""
+    if g.get("base_atualizacao"):
+        return g["base_atualizacao"]
+    p = gab.caminho_base(g)
+    if p:
+        import datetime as _dt
+        return {"arquivo": "", "data": _dt.datetime.fromtimestamp(Path(p).stat().st_mtime).isoformat(timespec="seconds")}
+    return None
 
 
 @app.post("/api/gabaritos")
@@ -584,8 +596,16 @@ def gab_salvar():
     elif token and (config.sub("cache") / f"base_{token}.pdf").exists():
         base = config.sub("cache") / f"base_{token}.pdf"     # PDF-base gerado a partir do PDF do Corel
     existente = gab.carregar(dados["id"]) if dados.get("id") else None
+    nome_base = str(dados.pop("base_nome", "") or "")
     if existente and existente.get("base_pdf") and not base:
         dados["base_pdf"] = existente["base_pdf"]
+    if base:   # PDF novo: guarda de qual arquivo veio e quando, para mostrar que a atualização deu certo
+        import datetime as _dt
+        dados["base_atualizacao"] = {"arquivo": (f.filename if f and f.filename else nome_base) or "PDF do Corel",
+                                     "data": _dt.datetime.now().isoformat(timespec="seconds"),
+                                     "adesivos": len(gab.normalizar(dados).get("posicoes") or [])}
+    elif existente and existente.get("base_atualizacao"):
+        dados["base_atualizacao"] = existente["base_atualizacao"]
     if existente and existente.get("plt_conferencia"):
         mesmo = (gab.normalizar(dados)["posicoes"] == existente["posicoes"] and dados.get("plt") == existente.get("plt")
                  and gab.normalizar(dados)["corte_mm"] == existente["corte_mm"] and dados.get("formato") == existente.get("formato"))

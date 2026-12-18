@@ -1096,6 +1096,10 @@ async function carregarGabaritos() {
   const g = S.gabaritos.find((x) => x.id === S.gabAtual);
   if (g || !$("#form-gab").innerHTML) formGab(g || null);
 }
+function resultadoBase(b) {
+  const quando = b.data ? new Date(b.data).toLocaleString("pt-BR") : "";
+  return `<p class="st ok">✓ PDF do molde atualizado <small>${b.arquivo ? `· ${esc(b.arquivo)} ` : ""}· ${esc(quando)}${b.adesivos ? ` · ${b.adesivos} adesivos` : ""}</small></p>`;
+}
 function resultadoPlt(c) {
   const quando = c.data ? new Date(c.data).toLocaleString("pt-BR") : "";
   return `<p class="st ${c.ok ? "ok" : c.ok === null ? "atencao" : "erro"}">${c.ok ? "✓" : "⚠"} ${esc(c.resumo)} <small>· ${esc(c.arquivo || "")} · ${esc(quando)}</small></p>
@@ -1114,6 +1118,7 @@ function formGab(g) {
     <p>No Corel, exporte o layout da folha <b>com as marcas e com os contornos de corte</b> (Arquivo → Exportar → PDF, tamanho real).
       O Grafizza acha a posição de cada adesivo, gera o PDF-base sem os contornos e sugere a faixa da legenda.</p>
     <label class="soltar mini-soltar"><input type="file" id="g-ref" accept=".pdf" hidden><span>📄 <u>Escolher o PDF do Corel</u></span></label>
+    ${g && g.base_info ? resultadoBase(g.base_info) : ""}
     <div id="g-ref-res"></div>
   </div>
   <fieldset><legend>Identificação</legend><div class="campos">
@@ -1168,7 +1173,7 @@ function formGab(g) {
     const fd = new FormData(); fd.append("arquivo", arq);
     const r = await tenta(() => api("/api/gabaritos/ler-referencia", { method: "POST", body: fd }));
     if (!r) { $("#g-ref-res").innerHTML = ""; return; }
-    S.baseToken = r.token;
+    S.baseToken = r.token; S.baseNome = arq.name;
     $("#g-pw").value = r.pagina.largura_mm; $("#g-ph").value = r.pagina.altura_mm; $("#g-origem").value = "superior_esquerdo";
     $("#g-formato").value = r.formato; $("#g-cw").value = r.tamanho_mm; $("#g-ch").value = r.tamanho_mm;
     $("#g-pos").value = r.posicoes.map((p) => `${p.n};${p.x};${p.y}`).join("\n"); $("#g-npos").textContent = r.posicoes.length;
@@ -1230,11 +1235,11 @@ async function salvarGab(g) {
     posicoes_texto: $("#g-pos").value, observacoes: $("#g-obs").value, criado: g ? g.criado : undefined, validado_em: g ? g.validado_em : undefined,
   };
   if (g && g.base_pdf) dados.base_pdf = g.base_pdf;
-  if (S.baseToken && !$("#g-base").files[0]) dados.base_token = S.baseToken;
+  if (S.baseToken && !$("#g-base").files[0]) { dados.base_token = S.baseToken; dados.base_nome = S.baseNome || ""; }
   const fd = new FormData(); fd.append("gabarito", JSON.stringify(dados));
   if ($("#g-base").files[0]) fd.append("base_pdf", $("#g-base").files[0]);
   const r = await tenta(() => api("/api/gabaritos", { method: "POST", body: fd }));
-  if (r) { S.gabAtual = r.id; aviso(r.validacao.erros.length ? `Molde salvo, mas com ${r.validacao.erros.length} problema(s): veja abaixo.` : "✓ Molde salvo e conferido."); $("#form-gab").innerHTML = ""; carregarGabaritos(); }
+  if (r) { S.gabAtual = r.id; S.baseToken = null; aviso(r.validacao.erros.length ? `Molde salvo, mas com ${r.validacao.erros.length} problema(s): veja abaixo.` : "✓ Molde salvo e conferido."); $("#form-gab").innerHTML = ""; carregarGabaritos(); }
 }
 $("#btn-novo-gab").addEventListener("click", () => { S.gabAtual = null; formGab(null); carregarGabaritos(); });
 $("#btn-recriar-demo").addEventListener("click", async () => { await tenta(() => api("/api/gabaritos/demo", { method: "POST" })); carregarGabaritos(); });
