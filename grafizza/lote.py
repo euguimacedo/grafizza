@@ -25,13 +25,26 @@ def listar() -> list:
     for p in sorted(config.sub("lotes").glob("*.json"), reverse=True):
         l = store.ler_json(p)
         if l:
-            try:
-                prontos = analisar(l)["resumo"]["prontos"] if len(out) < 30 else None
+            concluido = l.get("concluido_em")
+            abertos = sum(1 for x in out if not x["concluido_em"])
+            try:   # lote concluído não precisa ser analisado (a lista abre mais rápido)
+                prontos = analisar(l)["resumo"]["prontos"] if not concluido and abertos < 30 else None
             except Exception:  # noqa: BLE001
                 prontos = None
             out.append({"id": l["id"], "nome": l["nome"], "criado": l["criado"], "itens": len(l["itens"]),
-                        "geracoes": len(l.get("geracoes", [])), "prontos": prontos})
+                        "geracoes": len(l.get("geracoes", [])), "prontos": prontos, "concluido_em": concluido})
     return out
+
+
+def concluir(lid, concluido=True) -> dict:
+    """Marca o lote como concluído (sai da lista principal, continua guardado para reimprimir) ou reabre."""
+    l = carregar(lid)
+    if not l:
+        raise KeyError(lid)
+    l["concluido_em"] = _dt.datetime.now().isoformat(timespec="seconds") if concluido else None
+    salvar(l)
+    registro.registrar("lote_concluido" if concluido else "lote_reaberto", lote=l["nome"], lote_id=lid)
+    return l
 
 
 def nome_canal(it, canal_planilha="", upseller=False) -> str:

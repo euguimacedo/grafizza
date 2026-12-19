@@ -59,7 +59,13 @@
     </div>
     <div class="cartao">
       <h2>Continuar um lote</h2>
+      <div class="filtro-lotes">
+        <button data-per="hoje">Hoje</button><button data-per="7">7 dias</button><button data-per="30">30 dias</button>
+        <button data-per="tudo">Período todo</button><button data-per="custom">Personalizado</button>
+      </div>
+      <div class="filtro-datas" hidden><label>De <input type="date" id="lotes-de"></label><label>Até <input type="date" id="lotes-ate"></label></div>
       <div id="lista-lotes"></div>
+      <details id="lotes-concluidos-caixa" hidden><summary>Concluídos <span id="n-concluidos"></span></summary><div id="lista-concluidos"></div></details>
     </div>
   </div>
   <div class="cartao passos-cartao">

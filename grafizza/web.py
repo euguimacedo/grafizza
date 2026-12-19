@@ -136,6 +136,13 @@ def lote_get(lid):
     return jsonify(L.analisar(_lote(lid)))
 
 
+@app.post("/api/lotes/<lid>/concluir")
+def lote_concluir(lid):
+    _lote(lid)
+    L.concluir(lid, bool((request.get_json() or {}).get("concluido", True)))
+    return jsonify(L.listar())
+
+
 @app.delete("/api/lotes/<lid>")
 def lote_del(lid):
     L.excluir(lid)

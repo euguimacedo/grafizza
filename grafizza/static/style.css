@@ -376,3 +376,14 @@ button.perigo:hover { background: #fdecea; }
 .lista-passos li input { margin-top: 4px; }
 .lista-passos li.feito span { text-decoration: line-through; color: var(--suave); }
 .mini-opcao { font-size: 13px; color: var(--suave); display: flex; gap: 6px; align-items: center; }
+
+.filtro-lotes { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.filtro-lotes button { padding: 4px 10px; font-size: 13px; border-radius: 999px; }
+.filtro-lotes button.ativo { background: var(--tinta); color: var(--branco); border-color: var(--tinta); }
+.filtro-datas { display: flex; gap: 10px; margin-bottom: 10px; font-size: 13px; }
+.filtro-datas[hidden] { display: none; }
+.lote-item .linha { gap: 6px; }
+.lote-item button.concluir { border-color: var(--turq-borda, #7ee8dd); }
+.lote-item.concluido { opacity: .85; background: #fafbfc; }
+#lotes-concluidos-caixa { margin-top: 10px; }
+#lotes-concluidos-caixa summary { cursor: pointer; font-weight: 700; color: var(--suave); padding: 6px 0; }

@@ -786,3 +786,15 @@ def test_plt_quadrado_com_voltinhas_do_blade_offset():
         assert not f["redondo"]
         assert abs(f["w"] - 70.0) < 0.05 and abs(f["h"] - 70.0) < 0.05
     assert abs((fs[1]["cx"] - fs[0]["cx"]) - 72.0) < 0.05
+
+
+def test_concluir_e_reabrir_lote(dados):
+    from grafizza import lote as L, registro
+    lote = L.criar([item("990001", kits=7)])
+    assert next(x for x in L.listar() if x["id"] == lote["id"])["concluido_em"] is None
+    L.concluir(lote["id"])
+    x = next(x for x in L.listar() if x["id"] == lote["id"])
+    assert x["concluido_em"] and x["prontos"] is None          # concluído não é analisado
+    L.concluir(lote["id"], False)
+    assert next(x for x in L.listar() if x["id"] == lote["id"])["concluido_em"] is None
+    assert [e["tipo"] for e in registro.eventos()][-2:] == ["lote_concluido", "lote_reaberto"]

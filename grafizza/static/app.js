@@ -262,28 +262,69 @@ const novoPasso = () => { const t = $("#passo-novo").value.trim(); if (!t) retur
 $("#btn-passo-novo").addEventListener("click", novoPasso);
 $("#passo-novo").addEventListener("keydown", (e) => { if (e.key === "Enter") novoPasso(); });
 
+/* Lista de lotes: filtro por período (pela data de criação) e lotes concluídos guardados à parte */
+const LOTES = { lista: [], per: localStorage.getItem("grafizza_lotes_periodo") || "tudo" };
 async function carregarLotes() {
   carregarPassos();
   const ls = await tenta(() => api("/api/lotes")); if (!ls) return;
-  $("#lista-lotes").innerHTML = ls.length ? ls.map((l) => {
-    const pct = l.itens ? Math.round((100 * (l.prontos || 0)) / l.itens) : 0;
-    return `<div class="lote-item" data-id="${l.id}">
+  LOTES.lista = ls; renderLotes();
+}
+function noPeriodo(l) {
+  const d = (l.criado || "").slice(0, 10), hoje = diaISO(new Date());
+  const antes = (n) => { const x = new Date(); x.setDate(x.getDate() - n); return diaISO(x); };
+  if (LOTES.per === "hoje") return d === hoje;
+  if (LOTES.per === "7") return d >= antes(6);
+  if (LOTES.per === "30") return d >= antes(29);
+  if (LOTES.per === "custom") return (!$("#lotes-de").value || d >= $("#lotes-de").value) && (!$("#lotes-ate").value || d <= $("#lotes-ate").value);
+  return true;
+}
+function cartaoLote(l) {
+  const pct = l.itens ? Math.round((100 * (l.prontos || 0)) / l.itens) : 0;
+  const quando = new Date(l.criado).toLocaleDateString("pt-BR");
+  if (l.concluido_em) return `<div class="lote-item concluido" data-id="${l.id}">
       <div class="nome">${esc(l.nome)}</div>
-      <small>${plural(l.itens, "pedido", "pedidos")} · ${l.prontos ?? "?"} prontos${l.geracoes ? ` · já impresso ${l.geracoes}×` : ""}</small>
+      <small>${plural(l.itens, "pedido", "pedidos")}${l.geracoes ? ` · impresso ${l.geracoes}×` : ""} · concluído em ${esc(new Date(l.concluido_em).toLocaleDateString("pt-BR"))}</small>
+      <div class="linha"><button class="mini" data-abrir-lote>Abrir</button><button class="mini" data-reabrir="${l.id}">↩ Reabrir</button><button class="mini" data-excluir="${l.id}">Excluir</button></div></div>`;
+  return `<div class="lote-item" data-id="${l.id}">
+      <div class="nome">${esc(l.nome)}</div>
+      <small>${plural(l.itens, "pedido", "pedidos")} · ${l.prontos ?? "?"} prontos${l.geracoes ? ` · já impresso ${l.geracoes}×` : ""} · criado em ${esc(quando)}</small>
       <div class="progresso-mini"><div style="width:${pct}%"></div></div>
-      <div class="linha"><button class="mini primario" data-abrir-lote>Abrir</button><button class="mini" data-excluir="${l.id}">Excluir</button></div></div>`;
-  }).join("") : `<div class="vazio">Nenhum lote ainda.<br>Importe a planilha ao lado para começar.</div>`;
-  $$("#lista-lotes .lote-item").forEach((d) => d.addEventListener("click", async (e) => {
-    if (e.target.dataset.excluir) {
-      if (confirm("Excluir este lote? Os PDFs já gerados continuam na pasta.")) { await api(`/api/lotes/${e.target.dataset.excluir}`, { method: "DELETE" }); if (S.lote && S.lote.id === e.target.dataset.excluir) setLote(null); carregarLotes(); }
+      <div class="linha"><button class="mini primario" data-abrir-lote>Abrir</button><button class="mini concluir" data-concluir="${l.id}" title="Já imprimiu e cortou: tira da lista (continua guardado em Concluídos)">✓ Concluído</button><button class="mini" data-excluir="${l.id}">Excluir</button></div></div>`;
+}
+function renderLotes() {
+  $$(".filtro-lotes [data-per]").forEach((b) => b.classList.toggle("ativo", b.dataset.per === LOTES.per));
+  $(".filtro-datas").hidden = LOTES.per !== "custom";
+  const vis = LOTES.lista.filter(noPeriodo);
+  const abertos = vis.filter((l) => !l.concluido_em), feitos = vis.filter((l) => l.concluido_em);
+  const nomePer = { hoje: "hoje", 7: "nos últimos 7 dias", 30: "nos últimos 30 dias", custom: "nesse período", tudo: "" }[LOTES.per];
+  $("#lista-lotes").innerHTML = abertos.length ? abertos.map(cartaoLote).join("")
+    : LOTES.lista.length ? `<div class="vazio">Nenhum lote em andamento ${nomePer}.</div>`
+      : `<div class="vazio">Nenhum lote ainda.<br>Importe a planilha ao lado para começar.</div>`;
+  $("#lotes-concluidos-caixa").hidden = !feitos.length;
+  $("#n-concluidos").textContent = `(${feitos.length})`;
+  $("#lista-concluidos").innerHTML = feitos.map(cartaoLote).join("");
+  $$("#lista-lotes .lote-item, #lista-concluidos .lote-item").forEach((d) => d.addEventListener("click", async (e) => {
+    const t = e.target.closest("button"); if (!t) return;
+    if (t.dataset.excluir) {
+      if (confirm("Excluir este lote? Os PDFs já gerados continuam na pasta e o registro de produção não muda.")) { await api(`/api/lotes/${t.dataset.excluir}`, { method: "DELETE" }); if (S.lote && S.lote.id === t.dataset.excluir) setLote(null); carregarLotes(); }
       return;
     }
+    if (t.dataset.concluir || t.dataset.reabrir) {
+      const ls = await tenta(() => api(`/api/lotes/${t.dataset.concluir || t.dataset.reabrir}/concluir`, { method: "POST", json: { concluido: !!t.dataset.concluir } }));
+      if (ls) { LOTES.lista = ls; renderLotes(); aviso(t.dataset.concluir ? "✓ Lote concluído. Ele fica guardado em Concluídos." : "Lote de volta para a lista."); }
+      return;
+    }
+    if (!("abrirLote" in t.dataset)) return;
     const l = await tenta(() => api(`/api/lotes/${d.dataset.id}`)); if (!l) return;
     setLote(l);
     const faltaArte = l.itens.some((i) => (i.arte || {}).status !== "confirmada");
-    abrirAba(faltaArte ? "artes" : "conferir");
+    abrirAba(faltaArte ? "artes" : l.concluido_em ? "gerar" : "conferir");
   }));
 }
+$$(".filtro-lotes [data-per]").forEach((b) => b.addEventListener("click", () => {
+  LOTES.per = b.dataset.per; localStorage.setItem("grafizza_lotes_periodo", LOTES.per); renderLotes();
+}));
+["#lotes-de", "#lotes-ate"].forEach((x) => $(x).addEventListener("change", renderLotes));
 
 /* ------------------------------------------------------------------ 2. artes */
 function statusArte(a) {
@@ -1356,6 +1397,8 @@ async function carregarRegistro() {
     if (e.tipo === "reposicao") return `🔁 <b>Reimprimiu ${plural(e.folhas, "folha", "folhas")}</b> · pedido ${esc(e.pedido)} · folha(s) ${esc((e.numeros_folhas || []).join(", "))} de ${e.total_folhas} · ${esc(e.lote)}`;
     if (e.tipo === "geracao_apagada") return `🗑 <b class="txt-alerta">Apagou uma geração</b> · ${plural(e.folhas || 0, "folha", "folhas")} · gerada em ${esc(e.gerada_em ? hora(e.gerada_em) : "?")} · ${esc(e.lote)}${e.reposicao ? `<br><small>${esc(e.reposicao)}</small>` : ""}`;
     if (e.tipo === "lote_excluido") return `🗑 <b class="txt-alerta">Excluiu o lote</b> ${esc(e.lote)} · ${plural(e.pedidos, "pedido", "pedidos")} · tinha ${plural(e.geracoes, "geração", "gerações")}`;
+    if (e.tipo === "lote_concluido") return `✓ <b>Concluiu o lote</b> ${esc(e.lote)}`;
+    if (e.tipo === "lote_reaberto") return `↩ <b>Reabriu o lote</b> ${esc(e.lote)}`;
     return esc(e.tipo);
   };
   $("#reg-eventos").innerHTML = r.eventos.length ? `<ul class="lista-simples">${r.eventos.map((e) => `<li><div style="flex:0 0 110px"><b>${hora(e.data)}</b></div><div style="flex:1">${desc(e)}</div></li>`).join("")}</ul>`
