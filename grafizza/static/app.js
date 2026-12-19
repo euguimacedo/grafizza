@@ -21,9 +21,10 @@ async function api(url, opts = {}) {
   if (!r.ok) throw new Error((dados && dados.erro) || `Erro ${r.status}`);
   return dados;
 }
-function aviso(msg, erro = false) {
+function aviso(msg, erro = false, ms = 0) {
   const d = document.createElement("div"); d.textContent = msg; if (erro) d.className = "erro";
-  $("#aviso").appendChild(d); setTimeout(() => d.remove(), erro ? 9000 : 4500);
+  $("#aviso").appendChild(d); setTimeout(() => d.remove(), ms || (erro ? 9000 : 4500));
+  return d;
 }
 /* Aviso com "Desfazer": fica na tela por mais tempo, com uma barrinha mostrando o tempo que falta */
 function avisoDesfazer(msg, desfazer, ms = 15000) {
@@ -1337,8 +1338,11 @@ function formGab(g) {
     const fd = new FormData(); fd.append("arquivo", f);
     const r = await tenta(() => api(`/api/gabaritos/${g.id}/conferir-plt`, { method: "POST", body: fd }));
     if (!r) return;
-    aviso(r.ok ? "✓ O PLT confere com o molde." : r.ok === null ? "⚠ Não consegui ler este PLT (formato diferente). A produção não fica travada." : "⚠ O PLT NÃO confere com o molde. Veja os detalhes.", r.ok === false);
-    S.gabAtual = g.id; $("#form-gab").innerHTML = ""; carregarGabaritos();
+    aviso(r.ok ? "✓ O PLT confere com o molde." : r.ok === null ? "⚠ Não consegui ler este PLT (formato diferente). A produção não fica travada." : "⚠ O PLT NÃO confere com o molde. Veja os detalhes.", r.ok === false, 9000);
+    S.gabAtual = g.id; $("#form-gab").innerHTML = ""; await carregarGabaritos();
+    // mostra o resultado da conferência (confere / não confere) bem à vista
+    const res = $("#g-plt-res");
+    if (res) { res.classList.add("destaque-res"); res.scrollIntoView({ behavior: "smooth", block: "center" }); setTimeout(() => res.classList.remove("destaque-res"), 4000); }
   });
   if (g) {
     $("#g-del").addEventListener("click", async () => { if (await confirmar("Excluir este molde?", `<b>${esc(g.nome || "")}</b><br>Os lotes já gerados continuam guardados.`, "Excluir")) { await api(`/api/gabaritos/${g.id}`, { method: "DELETE" }); S.gabAtual = null; $("#form-gab").innerHTML = ""; carregarGabaritos(); } });
@@ -1391,11 +1395,13 @@ async function mostrarVersao() {
 }
 $("#btn-atualizar").addEventListener("click", async () => {
   $("#btn-atualizar").disabled = true; $("#btn-atualizar").textContent = "Verificando…";
+  const checando = aviso("🔄 Verificando se tem atualização…", false, 60000);
   const antes = await mostrarVersao();
   const r = await tenta(() => api("/api/atualizar", { method: "POST" }));
+  checando.remove();
   $("#btn-atualizar").disabled = false; $("#btn-atualizar").textContent = "Verificar atualização";
   if (!r) return;
-  if (!r.atualizado) return aviso(r.motivo === "já está na versão mais recente" ? "O Grafizza já está na versão mais recente." : r.motivo);
+  if (!r.atualizado) return aviso(r.motivo === "já está na versão mais recente" ? "✓ O Grafizza já está na versão mais recente." : r.motivo, false, 7000);
   aviso("Versão nova instalada. Reiniciando o Grafizza…");
   const espera = async () => { const v = await mostrarVersao(); if (v && v !== antes) location.reload(); else setTimeout(espera, 800); };
   setTimeout(espera, 2000);

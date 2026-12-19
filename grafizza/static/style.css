@@ -436,7 +436,7 @@ body.escuro nav button.ativo i { background: var(--turq); color: #16181c; box-sh
   background: var(--tinta); color: var(--branco); border-color: var(--tinta); box-shadow: 0 8px 24px rgba(0,0,0,.25); font-size: 15px; }
 body.escuro #btn-assistente { background: var(--turq); color: #16181c; border-color: var(--turq); }
 #btn-assistente.aberto span { display: none; }
-#aviso { bottom: 24px; right: auto; left: 50%; transform: translateX(-50%); align-items: center; }   /* no meio, para não cobrir botões da direita */
+#aviso { bottom: 84px; align-items: flex-end; }   /* na direita, acima do botão do Assistente */
 #assistente { position: fixed; right: 18px; bottom: 80px; z-index: 36; width: min(420px, calc(100vw - 36px)); height: min(640px, calc(100vh - 110px));
   background: var(--branco); border: 1px solid var(--linha); border-radius: 18px; box-shadow: 0 18px 48px rgba(0,0,0,.25);
   display: flex; flex-direction: column; overflow: hidden; }
@@ -472,3 +472,8 @@ body.escuro #btn-assistente { background: var(--turq); color: #16181c; border-co
 .confirmar-caixa .linha { justify-content: center; margin-top: 14px; }
 /* a barra de Salvar dos Ajustes validados não fica embaixo do botão do Assistente */
 @media (max-width: 1820px) { .val-salvar { padding-right: 190px; } }
+
+/* resultado do Conferir PLT pisca ao aparecer */
+#g-plt-res.destaque-res { animation: piscar-res 1.2s ease-in-out 3; border-radius: 10px; }
+@keyframes piscar-res { 50% { box-shadow: 0 0 0 4px var(--turq); } }
+#g-plt-res .st { font-size: 15px; }
