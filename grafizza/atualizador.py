@@ -56,15 +56,31 @@ def versao_instalada() -> str:
 
 
 def _req(url, cfg, timeout=5):
-    h = {"User-Agent": "Grafizza-atualizador", "Accept": "application/vnd.github+json"}
+    h = {"User-Agent": "Grafizza-atualizador", "Accept": "application/vnd.github+json",
+         "Cache-Control": "no-cache", "Pragma": "no-cache"}
     if cfg.get("token"):
         h["Authorization"] = f"Bearer {cfg['token']}"
     return urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=timeout)
 
 
 def ultima_versao(cfg) -> dict:
-    with _req(f"{cfg.get('api') or API}/repos/{cfg['repositorio']}/commits/{cfg['ramo']}", cfg) as r:
-        d = json.loads(r.read().decode())
+    """Pergunta ao GitHub qual é a versão mais nova.
+
+    O GitHub guarda essa resposta em cache por até 1 minuto; o parâmetro "_" (diferente a cada clique) pede
+    sempre a resposta fresca, senão o primeiro clique logo depois de uma publicação dizia "já está na versão
+    mais recente". A primeira conexão do dia às vezes demora: tenta de novo com mais tempo antes de desistir.
+    """
+    url = f"{cfg.get('api') or API}/repos/{cfg['repositorio']}/commits/{cfg['ramo']}?_={time.time_ns()}"
+    for tentativa, espera in enumerate((8, 20)):
+        try:
+            with _req(url, cfg, timeout=espera) as r:
+                d = json.loads(r.read().decode())
+            break
+        except Exception as e:  # noqa: BLE001
+            if tentativa == 1:
+                raise
+            _log(f"primeira tentativa falhou ({e}); tentando de novo")
+            time.sleep(1)
     return {"id": d["sha"], "data": d["commit"]["committer"]["date"],
             "mensagem": d["commit"]["message"].splitlines()[0]}
 
