@@ -166,7 +166,7 @@ async function adicionarPlanilhas(arquivos) {
     if (!/\.(xlsx|xlsm|csv|txt)$/i.test(arq.name)) { aviso(`${arq.name}: use planilhas .xlsx ou .csv.`, true); continue; }
     const fd = new FormData(); fd.append("arquivo", arq);
     const p = await tenta(() => api("/api/importar/previa", { method: "POST", body: fd }));
-    if (p) S.previas.push(Object.assign(p, { leitura: null }));
+    if (p) { S.previas.push(Object.assign(p, { leitura: null })); aviso(`✓ Planilha recebida: ${arq.name}${p.canal ? ` · ${p.canal}` : ""}`, false, 6000); }
   }
   renderPrevias();
 }
@@ -220,7 +220,7 @@ function renderPrevias() {
     const l = await tenta(() => api("/api/importar/confirmar", { method: "POST", json: { arquivos, nome: $("#nome-lote").value } }));
     if (!l) return;
     const rep = (l.repetidos_ignorados || []).length;
-    aviso(`Pronto! ${plural(l.itens.length, "pedido importado", "pedidos importados")}${rep ? ` · ${rep} repetido(s) entre as planilhas, importado(s) uma vez só` : ""}.`);
+    aviso(`✓ Pronto! ${plural(l.itens.length, "pedido importado", "pedidos importados")}${rep ? ` · ${rep} repetido(s) entre as planilhas, importado(s) uma vez só` : ""}.`);
     S.previas = []; renderPrevias(); setLote(l); abrirAba("artes");
   });
 }
@@ -474,11 +474,11 @@ async function enviarArte(id, arquivo) {
   if (!/\.(png|jpe?g)$/i.test(arquivo.name)) return aviso("Use imagens PNG ou JPG.", true);
   const fd = new FormData(); fd.append("arquivo", arquivo);
   const l = await tenta(() => api(`/api/lotes/${S.lote.id}/itens/${id}/arte`, { method: "POST", body: fd }));
-  if (l) { setLote(l); aviso("✓ Arte colocada no pedido."); }
+  if (l) { setLote(l); aviso("✓ Arte colocada no pedido.", false, 6000); }
 }
 async function escolherArte(id, caminho) {
   const l = await tenta(() => api(`/api/lotes/${S.lote.id}/itens/${id}/arte`, { method: "POST", json: { caminho } }));
-  if (l) setLote(l);
+  if (l) { setLote(l); aviso("✓ Arte colocada no pedido."); }
 }
 $("#btn-escolher-pasta").addEventListener("click", async () => {
   const r = await tenta(() => api("/api/escolher-pasta", { method: "POST", json: { inicial: $("#pasta-artes").value } }));
@@ -1301,6 +1301,7 @@ function formGab(g) {
     const fd = new FormData(); fd.append("arquivo", arq);
     const r = await tenta(() => api("/api/gabaritos/ler-referencia", { method: "POST", body: fd }));
     if (!r) { $("#g-ref-res").innerHTML = ""; return; }
+    aviso(`✓ PDF do molde lido: ${r.posicoes.length} adesivos ${r.formato}s de ${String(r.tamanho_mm).replace(".", ",")} mm.`, false, 6000);
     S.baseToken = r.token; S.baseNome = arq.name;
     $("#g-pw").value = r.pagina.largura_mm; $("#g-ph").value = r.pagina.altura_mm; $("#g-origem").value = "superior_esquerdo";
     $("#g-formato").value = r.formato; $("#g-cw").value = r.tamanho_mm; $("#g-ch").value = r.tamanho_mm;
@@ -1322,6 +1323,7 @@ function formGab(g) {
   $("#g-base").addEventListener("change", async (e) => {
     const fd = new FormData(); fd.append("arquivo", e.target.files[0]);
     const inf = await tenta(() => api("/api/pdf-info", { method: "POST", body: fd }));
+    if (inf) aviso(`✓ PDF-base recebido: ${e.target.files[0].name}`, false, 6000);
     if (inf) $("#g-base-info").textContent = `PDF: ${inf.paginas} página(s), ${inf.largura_mm} × ${inf.altura_mm} mm${inf.rotacao ? `, rotação ${inf.rotacao}°` : ""}`;
   });
   $("#gr-ok").addEventListener("click", () => {
@@ -1370,7 +1372,7 @@ async function salvarGab(g) {
   const fd = new FormData(); fd.append("gabarito", JSON.stringify(dados));
   if ($("#g-base").files[0]) fd.append("base_pdf", $("#g-base").files[0]);
   const r = await tenta(() => api("/api/gabaritos", { method: "POST", body: fd }));
-  if (r) { S.gabAtual = r.id; S.baseToken = null; aviso(r.validacao.erros.length ? `Molde salvo, mas com ${r.validacao.erros.length} problema(s): veja abaixo.` : "✓ Molde salvo e conferido."); $("#form-gab").innerHTML = ""; carregarGabaritos(); }
+  if (r) { S.gabAtual = r.id; S.baseToken = null; aviso(r.validacao.erros.length ? `⚠ Molde salvo, mas com ${r.validacao.erros.length} problema(s): veja abaixo.` : "✓ Molde salvo e conferido.", !!r.validacao.erros.length, 6000); $("#form-gab").innerHTML = ""; carregarGabaritos(); }
 }
 $("#btn-novo-gab").addEventListener("click", () => { S.gabAtual = null; formGab(null); carregarGabaritos(); });
 $("#btn-recriar-demo").addEventListener("click", async () => { await tenta(() => api("/api/gabaritos/demo", { method: "POST" })); carregarGabaritos(); });
