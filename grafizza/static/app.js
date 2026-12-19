@@ -113,9 +113,11 @@ function atualizarPassos() {
   $$("nav button").forEach((b) => b.classList.toggle("feito", !!feito[b.dataset.aba]));
 }
 function setLote(l) {
+  if (l && l.concluido_em) l = null;      // lote concluído não fica como lote atual
   S.lote = l;
   if (l) localStorage.setItem("grafizza_lote", l.id); else localStorage.removeItem("grafizza_lote");
-  $("#lote-atual").innerHTML = l ? `<b>${esc(l.nome)}</b> · ${l.resumo.prontos} de ${l.resumo.itens} prontos` : "";
+  $("#lote-atual").title = l ? `${l.nome} · ${l.resumo.prontos} de ${l.resumo.itens} prontos` : "";
+  $("#lote-atual").innerHTML = l ? `<b>${esc(l.nome)}</b><small>${l.resumo.prontos} de ${l.resumo.itens} prontos</small>` : "";
   atualizarPassos();
   const aba = $(".aba.ativa").id.replace("aba-", "");
   if (aba === "artes") renderArtes(); else if (aba === "conferir") renderConferir(); else if (aba === "gerar") renderGerar();
@@ -318,6 +320,7 @@ function renderLotes() {
     }
     if (t.dataset.concluir || t.dataset.reabrir) {
       const ls = await tenta(() => api(`/api/lotes/${t.dataset.concluir || t.dataset.reabrir}/concluir`, { method: "POST", json: { concluido: !!t.dataset.concluir } }));
+      if (ls && t.dataset.concluir && S.lote && S.lote.id === t.dataset.concluir) setLote(null);
       if (ls) { LOTES.lista = ls; renderLotes(); aviso(t.dataset.concluir ? "✓ Lote concluído. Ele fica guardado em Concluídos." : "Lote de volta para a lista."); }
       return;
     }
@@ -1372,7 +1375,7 @@ $("#btn-atualizar").addEventListener("click", async () => {
   const est = await tenta(() => api("/api/estado"));
   if (est && est.config.ultima_pasta_artes) $("#pasta-artes").value = est.config.ultima_pasta_artes;
   const ult = localStorage.getItem("grafizza_lote");
-  if (ult && est && est.lotes.some((l) => l.id === ult)) setLote(await api(`/api/lotes/${ult}`));
+  if (ult && est && est.lotes.some((l) => l.id === ult && !l.concluido_em)) setLote(await api(`/api/lotes/${ult}`));
   abrirAba("importar");
   mostrarVersao();
 })();

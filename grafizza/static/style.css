@@ -14,7 +14,11 @@ h1 { font-size: 26px; margin: 0 0 2px; } h2 { font-size: 19px; margin: 0 0 12px;
 a { color: var(--turq-esc); }
 
 /* ---------- topo ---------- */
-header { position: sticky; top: 0; z-index: 10; background: var(--branco); border-bottom: 1px solid var(--linha); display: flex; align-items: center; gap: 24px; padding: 10px 24px; }
+header { position: sticky; top: 0; z-index: 10; background: var(--branco); border-bottom: 1px solid var(--linha); display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 24px; padding: 10px 24px; }
+header .marca { justify-self: start; } header .direita { justify-self: end; min-width: 0; max-width: 100%; }
+header .direita > * { flex-shrink: 0; } header .direita > #lote-atual { flex: 0 1 auto; display: grid; line-height: 1.25; text-align: right; }
+#lote-atual b, #lote-atual small { overflow: hidden; text-overflow: ellipsis; } #lote-atual small { font-size: 12px; }
+nav .trilho { width: 22px; }
 .marca { display: flex; align-items: center; gap: 8px; text-decoration: none; }
 .marca img { height: 34px; } .marca .palavra { height: 26px; }
 nav { display: flex; align-items: center; gap: 6px; margin: 0 auto; }
@@ -26,7 +30,7 @@ nav button.feito i { background: var(--tinta); color: var(--turq); } nav button.
 nav button.ativo.feito i { background: var(--turq); color: var(--tinta); }
 nav .trilho { width: 28px; height: 2px; background: var(--linha); border-radius: 2px; }
 .direita { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
-#lote-atual { font-size: 13px; color: var(--suave); } #lote-atual b { color: var(--tinta); }
+#lote-atual { font-size: 13px; color: var(--suave); min-width: 0; overflow: hidden; text-overflow: ellipsis; } #lote-atual b { color: var(--tinta); }
 .menu { position: relative; }
 #menu-lista { position: absolute; right: 0; top: calc(100% + 8px); background: var(--branco); border: 1px solid var(--linha); border-radius: 12px; box-shadow: 0 12px 32px rgba(16,24,40,.14); padding: 8px; min-width: 260px; display: flex; flex-direction: column; }
 #menu-lista[hidden] { display: none; }
@@ -436,7 +440,7 @@ body.escuro #btn-assistente { background: var(--turq); color: #16181c; border-co
   display: flex; flex-direction: column; overflow: hidden; }
 #assistente[hidden] { display: none; }
 .as-topo { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; background: var(--turq); color: #16181c; }
-.as-topo b { display: block; } .as-topo small { font-size: 12px; opacity: .8; }
+.as-topo b { display: block; } .as-topo small { font-size: 12.5px; font-weight: 600; color: #16181c; opacity: .85; }
 .as-topo .icone-btn { background: rgba(255,255,255,.5); border: 0; color: #16181c; }
 .as-msgs { flex: 1; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 .as-msg { max-width: 92%; padding: 9px 12px; border-radius: 14px; font-size: 14px; line-height: 1.45; }
