@@ -189,3 +189,12 @@ def test_ajustes_validados_linha_apagada_volta_no_lugar(tmp_path, monkeypatch):
     nomes = [i["ajuste"] for i in V.carregar()["secoes"][0]["itens"]]
     assert nomes.index("Papel: fornecedor") == nomes.index("Papel: produto comprado") + 1
     assert nomes[-1] == "Minha linha"
+
+
+def test_molde_nome_e_plt_completado(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAFIZZA_DADOS", str(tmp_path / "dados"))
+    from grafizza import gabaritos as G
+    assert G.nome_padrao("SRA3 3×3 redondo 117 (folha cheia)") == "3×3 redondo 117 (folha cheia) SRA3"
+    assert G.normalizar({"nome": "x", "plt": "3x3cm_Quad_Gabarito"})["plt"] == "3x3cm_Quad_Gabarito.plt"
+    assert G.normalizar({"nome": "x", "plt": "3x3cm_Quad_Gabarito.PLT"})["plt"] == "3x3cm_Quad_Gabarito.PLT"
+    assert G.normalizar({"nome": "x", "plt": "3x3cm_Quad_Gabarito."})["plt"] == "3x3cm_Quad_Gabarito.plt"

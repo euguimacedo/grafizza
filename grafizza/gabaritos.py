@@ -40,9 +40,12 @@ def nome_padrao(nome: str) -> str:
 
 
 def _ajustar_nome(p, g):
+    """Moldes já cadastrados: nome no padrão novo e PLT sempre com ".plt"."""
     novo = nome_padrao(g.get("nome"))
-    if g and novo != g.get("nome"):
-        g["nome"] = novo
+    plt = str(g.get("plt") or "").strip()
+    plt_novo = plt.rstrip(".") + ".plt" if plt and not plt.lower().endswith(".plt") else plt
+    if g and (novo != g.get("nome") or plt_novo != g.get("plt")):
+        g["nome"], g["plt"] = novo, plt_novo
         store.gravar_json(p, g)
     return g
 
@@ -83,6 +86,10 @@ def normalizar(g: dict) -> dict:
     g.setdefault("camada_base", "acima")
     g.setdefault("legenda", None)
     g.setdefault("observacoes", "")
+    plt = str(g.get("plt") or "").strip()
+    if plt and not plt.lower().endswith(".plt"):          # nome copiado da pasta sem a extensão
+        plt = plt.rstrip(".") + ".plt"
+    g["plt"] = plt
     pg = g.setdefault("pagina", {})
     pg["largura_mm"] = float(pg.get("largura_mm") or 320)
     pg["altura_mm"] = float(pg.get("altura_mm") or 450)

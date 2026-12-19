@@ -1294,6 +1294,11 @@ function formGab(g) {
     ${g ? `<a href="/api/gabaritos/${g.id}/conferencia.pdf" target="_blank"><button type="button">PDF de conferência</button></a>
     <button type="button" id="g-dup">Duplicar (ex.: criar folha parcial)</button><button type="button" id="g-del">Excluir</button>` : ""}</div>
   ${g ? `<h4>Prévia (base + corte em vermelho + sangria em azul + legenda em verde)</h4><img src="/api/gabaritos/${g.id}/previa.png?largura=700&t=${Date.now()}" style="max-width:100%;border:1px solid #ccc">` : ""}`;
+  // nome do PLT copiado da pasta costuma vir sem ".plt": completa sozinho (sem duplicar se já tiver)
+  const completarPlt = () => { const c = $("#g-plt"), v = c.value.trim(); c.value = v && !/\.plt$/i.test(v) ? `${v.replace(/\.$/, "")}.plt` : v; };
+  $("#g-plt").addEventListener("change", completarPlt);
+  $("#g-plt").addEventListener("blur", completarPlt);
+  $("#g-plt").addEventListener("paste", () => setTimeout(completarPlt, 0));
   $("#g-pos").addEventListener("input", (e) => ($("#g-npos").textContent = e.target.value.split("\n").filter((l) => /\d/.test(l)).length));
   $("#g-ref").addEventListener("change", async (e) => {
     const arq = e.target.files[0]; if (!arq) return;
