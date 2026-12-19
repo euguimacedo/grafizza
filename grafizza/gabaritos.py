@@ -31,17 +31,35 @@ def slug(txt: str) -> str:
     return t or "x"
 
 
+def nome_padrao(nome: str) -> str:
+    """O nome começa pelo tamanho do molde e termina com o papel: "SRA3 3×3 redondo 117 (folha cheia)"
+    vira "3×3 redondo 117 (folha cheia) SRA3"."""
+    n = str(nome or "").strip()
+    m = re.match(r"^(DEMO\s+)?SRA3\s+(.+)$", n)
+    return f"{m.group(1) or ''}{m.group(2)} SRA3" if m else n
+
+
+def _ajustar_nome(p, g):
+    novo = nome_padrao(g.get("nome"))
+    if g and novo != g.get("nome"):
+        g["nome"] = novo
+        store.gravar_json(p, g)
+    return g
+
+
 def listar() -> list:
     out = []
     for p in sorted(config.sub("gabaritos").glob("*/gabarito.json")):
         g = store.ler_json(p)
         if g:
-            out.append(g)
+            out.append(_ajustar_nome(p, g))
     return out
 
 
 def carregar(gid):
-    return store.ler_json(_pasta(gid) / "gabarito.json")
+    p = _pasta(gid) / "gabarito.json"
+    g = store.ler_json(p)
+    return _ajustar_nome(p, g) if g else g
 
 
 def caminho_base(g):
@@ -284,7 +302,7 @@ def criar_demo(forcar=False) -> dict:
     _desenhar_marcas_demo(tmp, W, H)
     g = {
         "id": ID_DEMO,
-        "nome": "DEMO SRA3 4×4 quadrado 70 (folha cheia)",
+        "nome": "DEMO 4×4 quadrado 70 (folha cheia) SRA3",
         "status": "demonstracao",
         "tipo": "cheia",
         "pagina": {"largura_mm": W, "altura_mm": H},

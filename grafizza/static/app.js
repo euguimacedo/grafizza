@@ -1249,7 +1249,7 @@ function formGab(g) {
     <div id="g-ref-res"></div>
   </div>
   <fieldset><legend>Identificação</legend><div class="campos">
-    <label>Nome <input type="text" id="g-nome" value="${esc(n.nome)}" placeholder="SRA3 4×4 quadrado 70 (folha cheia)"></label>
+    <label>Nome <input type="text" id="g-nome" value="${esc(n.nome)}" placeholder="4×4 quadrado 70 (folha cheia) SRA3"></label>
     <label>Status ${sel("g-status", [["em_validacao", "em validação"], ["validado", "validado (impresso e recortado)"], ["demonstracao", "demonstração"]], n.status)}</label>
     <label>Tipo ${sel("g-tipo", [["cheia", "folha cheia"], ["parcial", "folha parcial"]], n.tipo)}</label>
     <label>Nome exato do PLT no U Disk <input type="text" id="g-plt" value="${esc(n.plt)}" placeholder="SRA3_4X4_Q70.PLT"></label>
@@ -1305,7 +1305,7 @@ function formGab(g) {
     $("#g-formato").value = r.formato; $("#g-cw").value = r.tamanho_mm; $("#g-ch").value = r.tamanho_mm;
     $("#g-pos").value = r.posicoes.map((p) => `${p.n};${p.x};${p.y}`).join("\n"); $("#g-npos").textContent = r.posicoes.length;
     if (r.legenda) { $("#g-lx").value = r.legenda.x; $("#g-ly").value = r.legenda.y; $("#g-lw").value = r.legenda.largura; $("#g-lh").value = r.legenda.altura; $("#g-lf").value = r.legenda.fonte_pt; $("#g-lr").value = r.legenda.rotacao || 0; $("#g-ld").checked = !!r.legenda.destacavel; }
-    if (!$("#g-nome").value.trim()) $("#g-nome").value = `SRA3 ${cm(r.tamanho_mm * 10 / 10)} ${r.formato} ${r.posicoes.length} (folha cheia)`.replace(" cm ", " ");
+    if (!$("#g-nome").value.trim()) $("#g-nome").value = `${cm(r.tamanho_mm * 10 / 10)} ${r.formato} ${r.posicoes.length} (folha cheia) SRA3`.replace(" cm ", " ");
     const ok = (t) => `<li>✓ ${t}</li>`, av = (t) => `<li class="avisos">⚠ ${t}</li>`;
     $("#g-ref-res").innerHTML = `<ul class="lista-ok">
       ${ok(`Encontrei <b>${r.posicoes.length} adesivos ${esc(r.formato)}s de ${String(r.tamanho_mm).replace(".", ",")} mm</b>`)}
