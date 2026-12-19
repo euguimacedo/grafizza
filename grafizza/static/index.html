@@ -165,11 +165,11 @@
   <div class="titulo-etapa"><div><h1>Registro de produção</h1>
     <p>Tudo o que foi gerado, reimpresso ou apagado, dia a dia. O registro não pode ser apagado pelo programa.</p></div></div>
   <div class="cartao">
-    <div class="campos">
-      <label>De <input type="date" id="reg-de"></label>
-      <label>Até <input type="date" id="reg-ate"></label>
-      <label>&nbsp;<span class="linha"><button class="mini" data-periodo="0">Hoje</button><button class="mini" data-periodo="6">7 dias</button><button class="mini" data-periodo="29">30 dias</button></span></label>
+    <div class="filtro-lotes filtro-registro">
+      <button data-reg-per="hoje">Hoje</button><button data-reg-per="ontem">Ontem</button><button data-reg-per="7">7 dias</button><button data-reg-per="30">30 dias</button>
+      <button data-reg-per="tudo">Período todo</button><button data-reg-per="custom">Personalizado</button>
     </div>
+    <div class="filtro-datas" id="reg-datas" hidden><label>De <input type="date" id="reg-de"></label><label>Até <input type="date" id="reg-ate"></label></div>
     <div id="reg-totais" class="numeros"></div>
     <p class="dica">Folhas = folhas SRA3 dos PDFs gerados e reimpressos. O programa sabe o que foi <b>gerado</b>; se foi mesmo impresso, só conferindo na Konica.</p>
   </div>

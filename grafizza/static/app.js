@@ -1414,16 +1414,31 @@ $("#btn-atualizar").addEventListener("click", async () => {
 
 /* Registro de produção: quantidades por dia e tudo o que aconteceu (para conferir o trabalho do dia) */
 const diaISO = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-function periodoRegistro(dias) {
-  const hoje = new Date(), ini = new Date(); ini.setDate(hoje.getDate() - dias);
-  $("#reg-de").value = diaISO(ini); $("#reg-ate").value = diaISO(hoje);
-  carregarRegistro();
+/* Mesmos filtros da lista de lotes: Hoje, Ontem, 7 dias, 30 dias, Período todo, Personalizado (lembrado) */
+const REG = { per: localStorage.getItem("grafizza_registro_periodo") || "7" };
+function datasRegistro() {
+  const dia = (n) => { const x = new Date(); x.setDate(x.getDate() - n); return diaISO(x); };
+  if (REG.per === "hoje") return [dia(0), dia(0)];
+  if (REG.per === "ontem") return [dia(1), dia(1)];
+  if (REG.per === "7") return [dia(6), dia(0)];
+  if (REG.per === "30") return [dia(29), dia(0)];
+  if (REG.per === "custom") return [$("#reg-de").value, $("#reg-ate").value];
+  return ["", ""];
 }
-$$("[data-periodo]").forEach((b) => b.addEventListener("click", () => periodoRegistro(+b.dataset.periodo)));
-["#reg-de", "#reg-ate"].forEach((s) => $(s).addEventListener("change", carregarRegistro));
+$$("[data-reg-per]").forEach((b) => b.addEventListener("click", () => {
+  REG.per = b.dataset.regPer; localStorage.setItem("grafizza_registro_periodo", REG.per);
+  if (REG.per === "custom" && !$("#reg-de").value) { const x = new Date(); x.setDate(x.getDate() - 6); $("#reg-de").value = diaISO(x); $("#reg-ate").value = diaISO(new Date()); }
+  carregarRegistro();
+}));
+["#reg-de", "#reg-ate"].forEach((sel) => {
+  $(sel).addEventListener("change", carregarRegistro);
+  $(sel).addEventListener("click", (e) => { try { e.target.showPicker(); } catch { /* navegador sem showPicker */ } });
+});
 async function carregarRegistro() {
-  if (!$("#reg-de").value) { const i = new Date(); i.setDate(i.getDate() - 6); $("#reg-de").value = diaISO(i); $("#reg-ate").value = diaISO(new Date()); }
-  const r = await tenta(() => api(`/api/registro?de=${$("#reg-de").value}&ate=${$("#reg-ate").value}`));
+  $$("[data-reg-per]").forEach((b) => b.classList.toggle("ativo", b.dataset.regPer === REG.per));
+  $("#reg-datas").hidden = REG.per !== "custom";
+  const [de, ate] = datasRegistro();
+  const r = await tenta(() => api(`/api/registro?de=${de}&ate=${ate}`));
   if (!r) return;
   const t = r.total, n = (x) => Number(x || 0).toLocaleString("pt-BR");
   const dataBR = (iso) => iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4);
