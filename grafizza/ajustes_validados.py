@@ -10,7 +10,7 @@ import datetime as _dt
 
 from . import config, store
 
-PADRAO_VERSAO = 3
+PADRAO_VERSAO = 4
 
 PADRAO = [
     {"titulo": "Equipamentos", "itens": [
@@ -18,6 +18,16 @@ PADRAO = [
         ["Plotter de recorte 2", "CamPro A3 Pro – WMS Hybrid Dual Head", "Tags: corte total e vinco. Perfil próprio na parte \"Plotter 2\" (a validar)"],
         ["Impressora", "Konica Minolta C368 (driver PS)", ""],
         ["Papel", "Colacril Couchê 80 g / ADC200 / 90 g, 190 g/m², SRA3 320 × 450 mm", ""],
+    ]},
+    {"titulo": "Moldes: espaçamento recomendado (menos folhas e menos sobra)", "itens": [
+        ["Regra", "3 mm só onde a quantidade é a mesma; nos outros, 2 mm", "Assim nunca se gasta folha a mais. Vale para redondo e quadrado (quadrado sem cantos arredondados)"],
+        ["3×3 (30 mm) Redondo e Quadrado", "3 mm · 117 por folha (9 × 13)", "Com 2 mm também 117: mesmas folhas e mesma sobra, e a matriz fica mais forte"],
+        ["4×4 (40 mm) Redondo e Quadrado", "2 mm · 70 por folha", "Com 3 mm: 63. Kit de 200 = 3 folhas (3 mm: 4); kit de 1000 = 15 folhas (3 mm: 16)"],
+        ["5×5 (50 mm) Redondo e Quadrado", "2 mm · 48 por folha", "Com 3 mm: 40. Kit de 300 = 7 folhas (3 mm: 8); kit de 1000 = 21 folhas (3 mm: 25)"],
+        ["6×6 (60 mm) Redondo e Quadrado", "2 mm · 30 por folha", "Com 3 mm: 24. Kit de 300 = 10 folhas (3 mm: 13); kit de 1000 = 34 folhas (3 mm: 42)"],
+        ["7×7 (70 mm) Redondo e Quadrado", "3 mm · 20 por folha", "Com 2 mm também 20: mesmas folhas, nenhuma diferença"],
+        ["8×8 (80 mm) Redondo e Quadrado", "3 mm · 15 por folha", "Com 2 mm também 15: mesmas folhas, nenhuma diferença"],
+        ["Margens usadas na conta", "Page edge left blank 5 mm / 12 mm (como no 3×3 Redondo)", "O Auto Fill do Corel confirma a quantidade na hora"],
     ]},
     {"titulo": "CorelDRAW: novo documento (Criar um novo documento)", "itens": [
         ["Largura × Altura", "320,0 × 450,0 mm", "SRA3"],
@@ -168,7 +178,8 @@ def _incluir_novidades(d: dict) -> dict:
     for nova in _padrao():
         sec = next((s for s in secoes if _chave(s.get("titulo")) == _chave(nova["titulo"])), None)
         if sec is None:
-            secoes.append(nova)
+            pos = next((i for i, p in enumerate(_padrao()) if p["titulo"] == nova["titulo"]), len(secoes))
+            secoes.insert(min(pos, len(secoes)), nova)
             continue
         for item in nova["itens"]:
             atual = next((i for i in sec["itens"] if _chave(i.get("ajuste")) == _chave(item["ajuste"])), None)

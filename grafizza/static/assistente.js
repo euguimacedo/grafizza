@@ -230,6 +230,16 @@
         "Grafizza → <b>Moldes → Novo molde → Escolher o PDF do Corel</b>; coloque o nome exato do PLT e <b>Salvar e validar</b>.",
         "Gere o PLT no CameraCut com os ajustes validados e clique em <b>Conferir PLT</b>.",
         "Imprima e corte uma folha de teste; deu certo? Status <b>validado</b>."]), IR.moldes) },
+    { id: "espacamento", grupo: "Moldes", chip: "Melhor espaçamento por tamanho",
+      chaves: ["espacamento", "espaco entre", "2mm", "3mm", "2 mm", "3 mm", "quantos cabem", "quantos por folha", "quantidade por folha", "economizar folha", "gastar menos folha", "sobra de adesivo", "sobrar adesivo"],
+      resp: () => T("Melhor espaçamento por molde", lista([
+        "<b>Regra:</b> 3 mm só onde a quantidade é a mesma; nos outros, 2 mm (nunca gasta folha a mais).",
+        "<b>3×3</b>: 3 mm · 117 por folha (com 2 mm também 117)",
+        "<b>4×4</b>: 2 mm · 70 (com 3 mm só 63)",
+        "<b>5×5</b>: 2 mm · 48 (com 3 mm só 40)",
+        "<b>6×6</b>: 2 mm · 30 (com 3 mm só 24)",
+        "<b>7×7</b>: 3 mm · 20 (igual com 2 mm)",
+        "<b>8×8</b>: 3 mm · 15 (igual com 2 mm)"]), "<p class=\"dica\">Vale para redondo e quadrado. A tabela completa, com folhas por kit, está em Ajustes validados.</p>", IR.validados) },
     // ---- sistema
     { id: "importar", grupo: "Pedidos", chip: "Planilha não importa / colunas",
       chaves: ["planilha", "importar", "importacao", "upseller", "shopee", "tiktok", "mercado livre", "colunas", "nao importa", "nao reconhece a planilha", "exportar pedidos", "baixar pedidos", "csv", "xlsx"],
