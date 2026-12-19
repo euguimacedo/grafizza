@@ -10,7 +10,7 @@ import datetime as _dt
 
 from . import config, store
 
-PADRAO_VERSAO = 5
+PADRAO_VERSAO = 6
 
 PADRAO = [
     {"titulo": "Equipamentos", "itens": [
@@ -23,7 +23,7 @@ PADRAO = [
     ]},
     {"titulo": "Moldes: espaçamento recomendado (menos folhas e menos sobra)", "itens": [
         ["Regra", "3 mm só onde a quantidade é a mesma; nos outros, 2 mm", "Assim nunca se gasta folha a mais. Vale para redondo e quadrado (quadrado sem cantos arredondados)"],
-        ["3×3 (30 mm) Redondo e Quadrado", "3 mm · 117 por folha (9 × 13)", "Com 2 mm também 117: mesmas folhas e mesma sobra, e a matriz fica mais forte"],
+        ["3×3 (30 mm) Redondo e Quadrado", "Horizontal 3 mm / Vertical 2 mm · 117 por folha (9 × 13)", "Com 3 mm na vertical a última fileira cobre a mini legenda (426 mm de altura); com 2 mm fica igual ao 3×3 Redondo validado"],
         ["4×4 (40 mm) Redondo e Quadrado", "2 mm · 70 por folha", "Com 3 mm: 63. Kit de 200 = 3 folhas (3 mm: 4); kit de 1000 = 15 folhas (3 mm: 16)"],
         ["5×5 (50 mm) Redondo e Quadrado", "2 mm · 48 por folha", "Com 3 mm: 40. Kit de 300 = 7 folhas (3 mm: 8); kit de 1000 = 21 folhas (3 mm: 25)"],
         ["6×6 (60 mm) Redondo e Quadrado", "2 mm · 30 por folha", "Com 3 mm: 24. Kit de 300 = 10 folhas (3 mm: 13); kit de 1000 = 34 folhas (3 mm: 42)"],
@@ -174,9 +174,20 @@ def _chave(t) -> str:
     return " ".join(str(t or "").lower().split())
 
 
+# valores do modelo que foram corrigidos depois: (ajuste, valor antigo) -> troca só se o operador não mexeu
+CORRIGIDOS = {
+    ("3×3 (30 mm) Redondo e Quadrado", "3 mm · 117 por folha (9 × 13)"),
+}
+
+
 def _incluir_novidades(d: dict) -> dict:
     """Junta os ajustes novos do modelo sem apagar nada do que o operador escreveu."""
     secoes = d.get("secoes") or []
+    novos = {_chave(i["ajuste"]): i for s in _padrao() for i in s["itens"]}
+    for sec in secoes:
+        for i in sec.get("itens") or []:
+            if (i.get("ajuste"), i.get("valor")) in CORRIGIDOS and _chave(i.get("ajuste")) in novos:
+                i.update(valor=novos[_chave(i["ajuste"])]["valor"], obs=novos[_chave(i["ajuste"])]["obs"])
     for nova in _padrao():
         sec = next((s for s in secoes if _chave(s.get("titulo")) == _chave(nova["titulo"])), None)
         if sec is None:

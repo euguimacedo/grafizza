@@ -234,7 +234,7 @@
       chaves: ["espacamento", "espaco entre", "2mm", "3mm", "2 mm", "3 mm", "quantos cabem", "quantos por folha", "quantidade por folha", "economizar folha", "gastar menos folha", "sobra de adesivo", "sobrar adesivo"],
       resp: () => T("Melhor espaçamento por molde", lista([
         "<b>Regra:</b> 3 mm só onde a quantidade é a mesma; nos outros, 2 mm (nunca gasta folha a mais).",
-        "<b>3×3</b>: 3 mm · 117 por folha (com 2 mm também 117)",
+        "<b>3×3</b>: Horizontal 3 mm / Vertical 2 mm · 117 por folha (3 mm na vertical cobre a mini legenda)",
         "<b>4×4</b>: 2 mm · 70 (com 3 mm só 63)",
         "<b>5×5</b>: 2 mm · 48 (com 3 mm só 40)",
         "<b>6×6</b>: 2 mm · 30 (com 3 mm só 24)",
