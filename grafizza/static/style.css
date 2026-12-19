@@ -387,3 +387,33 @@ button.perigo:hover { background: #fdecea; }
 .lote-item.concluido { opacity: .85; background: #fafbfc; }
 #lotes-concluidos-caixa { margin-top: 10px; }
 #lotes-concluidos-caixa summary { cursor: pointer; font-weight: 700; color: var(--suave); padding: 6px 0; }
+
+/* relógio e botão de tema no topo */
+#relogio { font-size: 13px; color: var(--suave); padding: 0 4px; } #relogio b { color: var(--tinta); font-size: 14px; }
+#btn-tema { padding: 6px 10px; font-size: 16px; line-height: 1; }
+@media (max-width: 1300px) { #relogio .rel-dia { display: none; } }
+
+/* ---------- modo noturno ---------- */
+body.escuro {
+  --tinta: #eef1f4; --texto: #d5dae0; --suave: #98a1ab; --linha: #2a3038; --fundo: #0f1216; --branco: #181c22;
+  --turq-claro: #0d3b37; --turq-borda: #15665e; --turq-esc: #3ee8d8;
+  --ok: #45cf8f; --ok-fundo: #10301f; --atencao: #f2a54a; --atencao-fundo: #33250d; --erro: #ff7a7a; --erro-fundo: #3a1517;
+  --sombra: 0 1px 2px rgba(0,0,0,.4), 0 2px 10px rgba(0,0,0,.35);
+  color-scheme: dark;
+}
+body.escuro .marca .palavra { filter: invert(1) hue-rotate(180deg); }
+body.escuro input, body.escuro select, body.escuro textarea { background: #12161b; color: var(--texto); border-color: var(--linha); }
+body.escuro button:hover { border-color: #3a424c; }
+body.escuro button.primario, body.escuro button.primario:hover { color: #16181c; }
+body.escuro nav button.ativo i, body.escuro nav button.ativo.feito i { color: #16181c; }
+body.escuro nav button i, body.escuro .tag, body.escuro .progresso-mini, body.escuro .barra { background: #2a3038; }
+body.escuro nav button.feito i { background: #2a3038; color: var(--turq); }
+body.escuro th, body.escuro .miniatura.vazia, body.escuro .orig-cor, body.escuro .lote-item.concluido { background: #1f242b; }
+body.escuro .sem-molde, body.escuro .mini-soltar, body.escuro .conferir-plt { background: var(--branco); }
+body.escuro #aviso div, body.escuro .info-texto { background: #2a3038; color: #fff; }
+body.escuro .miniatura, body.escuro #cv-adesivo, body.escuro #cv-original, body.escuro .cmp-vista {
+  background: repeating-conic-gradient(#232931 0 25%, #1a1f25 0 50%) 0 0/16px 16px; }
+body.escuro .val-tabela input.val-pend { background: #33250d; }
+body.escuro #menu-lista button { color: var(--tinta); }
+body.escuro .filtro-lotes button.ativo { background: var(--turq); color: #16181c; border-color: var(--turq); }
+body.escuro nav button.ativo i { background: var(--turq); color: #16181c; box-shadow: 0 0 0 4px var(--turq-claro); }

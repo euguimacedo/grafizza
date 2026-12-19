@@ -145,6 +145,12 @@ def lote_concluir(lid):
 
 @app.delete("/api/lotes/<lid>")
 def lote_del(lid):
+    """Excluir lote pede a mesma senha de apagar gerações (criada na primeira vez)."""
+    senha = (request.get_json(silent=True) or {}).get("senha", "")
+    if not L.senha_definida():
+        L.definir_senha(senha)
+    elif not L.senha_confere(senha):
+        return jsonify({"erro": "Senha incorreta. O lote não foi excluído."}), 403
     L.excluir(lid)
     return jsonify({"ok": True})
 

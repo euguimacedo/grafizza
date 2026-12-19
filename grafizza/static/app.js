@@ -306,7 +306,14 @@ function renderLotes() {
   $$("#lista-lotes .lote-item, #lista-concluidos .lote-item").forEach((d) => d.addEventListener("click", async (e) => {
     const t = e.target.closest("button"); if (!t) return;
     if (t.dataset.excluir) {
-      if (confirm("Excluir este lote? Os PDFs já gerados continuam na pasta e o registro de produção não muda.")) { await api(`/api/lotes/${t.dataset.excluir}`, { method: "DELETE" }); if (S.lote && S.lote.id === t.dataset.excluir) setLote(null); carregarLotes(); }
+      const est = await tenta(() => api("/api/senha-apagar")); if (!est) return;
+      const nome = (LOTES.lista.find((x) => x.id === t.dataset.excluir) || {}).nome || "";
+      const senha = await pedirSenha(`O lote <b>${esc(nome)}</b> será excluído. Os PDFs já gerados continuam na pasta e o registro de produção não muda.${est.definida ? " Digite a senha para confirmar." : ""}`, !est.definida, "Excluir lote");
+      if (senha === null) return;
+      const r = await tenta(() => api(`/api/lotes/${t.dataset.excluir}`, { method: "DELETE", json: { senha } }));
+      if (!r) return;
+      if (S.lote && S.lote.id === t.dataset.excluir) setLote(null);
+      aviso("Lote excluído."); carregarLotes();
       return;
     }
     if (t.dataset.concluir || t.dataset.reabrir) {
@@ -324,7 +331,10 @@ function renderLotes() {
 $$(".filtro-lotes [data-per]").forEach((b) => b.addEventListener("click", () => {
   LOTES.per = b.dataset.per; localStorage.setItem("grafizza_lotes_periodo", LOTES.per); renderLotes();
 }));
-["#lotes-de", "#lotes-ate"].forEach((x) => $(x).addEventListener("change", renderLotes));
+["#lotes-de", "#lotes-ate"].forEach((x) => {
+  $(x).addEventListener("change", renderLotes);
+  $(x).addEventListener("click", (e) => { try { e.target.showPicker(); } catch { /* navegador sem showPicker */ } });
+});
 
 /* ------------------------------------------------------------------ 2. artes */
 function statusArte(a) {
@@ -582,11 +592,11 @@ function renderGerar() {
   $$("#historico [data-apagar]").forEach((b) => b.addEventListener("click", () => apagarGeracao(b.dataset.apagar, b.dataset.quando)));
 }
 /* Apagar uma geração anterior: pede a senha de confirmação */
-function pedirSenha(texto, criar) {
+function pedirSenha(texto, criar, titulo = "Apagar geração") {
   return new Promise((ok) => {
     const fundo = document.createElement("div");
     fundo.className = "senha-fundo";
-    fundo.innerHTML = `<form class="senha-caixa"><h3>Apagar geração</h3><p>${texto}</p>
+    fundo.innerHTML = `<form class="senha-caixa"><h3>${esc(titulo)}</h3><p>${texto}</p>
       ${criar ? `<p class="dica">É a primeira vez: <b>crie a senha</b> que vai confirmar as próximas exclusões. Ela fica guardada só neste computador.</p>` : ""}
       <label>${criar ? "Nova senha" : "Senha"} <input type="password" autocomplete="off" required></label>
       ${criar ? `<label>Repita a senha <input type="password" autocomplete="off" required></label>` : ""}
@@ -1510,3 +1520,22 @@ $("#val-salvar").addEventListener("click", async () => {
   VAL.dados = d; VAL.editando = false; renderValidados(); aviso("✓ Ajustes validados salvos.");
 });
 $("#val-imprimir").addEventListener("click", () => { document.body.classList.add("imprimindo-validados"); window.print(); setTimeout(() => document.body.classList.remove("imprimindo-validados"), 500); });
+
+/* Data e hora no topo e modo noturno (lembrado neste computador) */
+function relogio() {
+  const d = new Date();
+  const dia = d.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "");
+  $("#relogio").innerHTML = `<span class="rel-dia">${esc(dia)}, ${esc(d.toLocaleDateString("pt-BR"))}</span> <b>${esc(d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }))}</b>`;
+}
+relogio(); setInterval(relogio, 15000);
+function aplicarTema(escuro) {
+  document.body.classList.toggle("escuro", escuro);
+  $("#btn-tema").textContent = escuro ? "☀️" : "🌙";
+  $("#btn-tema").title = escuro ? "Voltar ao modo claro" : "Modo noturno";
+}
+aplicarTema(localStorage.getItem("grafizza_tema") === "escuro");
+$("#btn-tema").addEventListener("click", () => {
+  const escuro = !document.body.classList.contains("escuro");
+  localStorage.setItem("grafizza_tema", escuro ? "escuro" : "claro"); aplicarTema(escuro);
+  if (typeof desenharAdesivo === "function" && ED.gab) desenharAdesivo();
+});
