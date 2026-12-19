@@ -25,6 +25,34 @@ function aviso(msg, erro = false) {
   const d = document.createElement("div"); d.textContent = msg; if (erro) d.className = "erro";
   $("#aviso").appendChild(d); setTimeout(() => d.remove(), erro ? 9000 : 4500);
 }
+/* Aviso com "Desfazer": fica na tela por mais tempo, com uma barrinha mostrando o tempo que falta */
+function avisoDesfazer(msg, desfazer, ms = 15000) {
+  const d = document.createElement("div"); d.className = "com-desfazer";
+  d.innerHTML = `<span></span><button type="button">↩ Desfazer</button><i style="animation-duration:${ms}ms"></i>`;
+  d.querySelector("span").textContent = msg;
+  const t = setTimeout(() => d.remove(), ms);
+  d.querySelector("button").addEventListener("click", () => { clearTimeout(t); d.remove(); desfazer(); });
+  $("#aviso").appendChild(d);
+}
+/* Caixa de confirmação (no lugar da janelinha do navegador) */
+function confirmar(titulo, texto, botao = "Apagar", perigo = true) {
+  return new Promise((ok) => {
+    const fundo = document.createElement("div"); fundo.className = "senha-fundo";
+    fundo.innerHTML = `<div class="senha-caixa confirmar-caixa" role="alertdialog" aria-modal="true"><div class="conf-icone">${perigo ? "⚠️" : "❔"}</div>
+      <h3></h3><p class="conf-texto"></p>
+      <div class="linha"><button type="button" class="${perigo ? "perigo" : "primario"}" data-sim></button><button type="button" data-nao>Cancelar</button></div></div>`;
+    fundo.querySelector("h3").textContent = titulo; fundo.querySelector(".conf-texto").innerHTML = texto;
+    fundo.querySelector("[data-sim]").textContent = botao;
+    const fim = (v) => { fundo.remove(); document.removeEventListener("keydown", tecla, true); ok(v); };
+    const tecla = (e) => { if (e.key === "Escape") { e.stopPropagation(); fim(false); } };
+    document.addEventListener("keydown", tecla, true);
+    fundo.querySelector("[data-sim]").addEventListener("click", () => fim(true));
+    fundo.querySelector("[data-nao]").addEventListener("click", () => fim(false));
+    fundo.addEventListener("click", (e) => { if (e.target === fundo) fim(false); });
+    document.body.appendChild(fundo);
+    fundo.querySelector("[data-nao]").focus();
+  });
+}
 async function tenta(fn) { try { return await fn(); } catch (e) { aviso(e.message, true); } }
 
 /* Selo do canal nas cores de cada marketplace: "Shopee (UpSeller)" = laranja + azul */
@@ -250,9 +278,12 @@ function renderPassos() {
   $$("#lista-passos [data-passo]").forEach((c) => c.addEventListener("change", () => {
     const it = PASSOS.itens.find((x) => x.id === c.dataset.passo); it.feito = c.checked; it.feito_em = null; salvarPassos();
   }));
-  $$("#lista-passos [data-apagar-passo]").forEach((b) => b.addEventListener("click", () => {
-    if (!confirm("Apagar este lembrete?")) return;
-    PASSOS.itens = PASSOS.itens.filter((x) => x.id !== b.dataset.apagarPasso); salvarPassos();
+  $$("#lista-passos [data-apagar-passo]").forEach((b) => b.addEventListener("click", async () => {
+    const k = PASSOS.itens.findIndex((x) => x.id === b.dataset.apagarPasso); if (k < 0) return;
+    const item = PASSOS.itens[k];
+    if (!(await confirmar("Apagar este lembrete?", `<b>${esc(item.texto)}</b>`))) return;
+    PASSOS.itens.splice(k, 1); salvarPassos();
+    avisoDesfazer("Lembrete apagado.", () => { PASSOS.itens.splice(Math.min(k, PASSOS.itens.length), 0, item); salvarPassos(); });
   }));
 }
 async function salvarPassos() {
@@ -1310,7 +1341,7 @@ function formGab(g) {
     S.gabAtual = g.id; $("#form-gab").innerHTML = ""; carregarGabaritos();
   });
   if (g) {
-    $("#g-del").addEventListener("click", async () => { if (confirm("Excluir gabarito?")) { await api(`/api/gabaritos/${g.id}`, { method: "DELETE" }); S.gabAtual = null; $("#form-gab").innerHTML = ""; carregarGabaritos(); } });
+    $("#g-del").addEventListener("click", async () => { if (await confirmar("Excluir este molde?", `<b>${esc(g.nome || "")}</b><br>Os lotes já gerados continuam guardados.`, "Excluir")) { await api(`/api/gabaritos/${g.id}`, { method: "DELETE" }); S.gabAtual = null; $("#form-gab").innerHTML = ""; carregarGabaritos(); } });
     $("#g-dup").addEventListener("click", () => { formGab(null); preencherDe(g); });
   }
 }
@@ -1512,8 +1543,26 @@ function renderValidados() {
   $$("#val-secoes input[data-c]").forEach((x) => x.addEventListener("input", () => { d.secoes[+x.dataset.s].itens[+x.dataset.i][x.dataset.c] = x.value; if (x.dataset.c === "valor") x.classList.toggle("val-pend", pendente(x.value)); }));
   $$("#val-secoes .val-titulo").forEach((x) => x.addEventListener("input", () => { d.secoes[+x.dataset.s].titulo = x.value; }));
   $$("#val-secoes [data-add]").forEach((b) => b.addEventListener("click", () => { d.secoes[+b.dataset.add].itens.push({ ajuste: "", valor: "", obs: "" }); renderValidados(); }));
-  $$("#val-secoes [data-del]").forEach((b) => b.addEventListener("click", () => { const [si, ii] = b.dataset.del.split(":").map(Number); d.secoes[si].itens.splice(ii, 1); renderValidados(); }));
-  $$("#val-secoes [data-del-secao]").forEach((b) => b.addEventListener("click", () => { if (confirm("Apagar esta parte inteira?")) { d.secoes.splice(+b.dataset.delSecao, 1); renderValidados(); } }));
+  $$("#val-secoes [data-del]").forEach((b) => b.addEventListener("click", async () => {
+    const [si, ii] = b.dataset.del.split(":").map(Number), sec = d.secoes[si], item = sec.itens[ii];
+    const nome = item.ajuste || item.valor;
+    if ((item.ajuste || item.valor || item.obs) && !(await confirmar("Apagar esta linha?", `<b>${esc(nome)}</b>${item.valor && item.ajuste ? `<br>${esc(item.valor)}` : ""}`))) return;
+    sec.itens.splice(ii, 1); renderValidados();
+    if (item.ajuste || item.valor || item.obs) avisoDesfazer(`Linha "${nome}" apagada.`, () => voltarValidado(() => { const alvo = VAL.dados.secoes.find((x) => x.titulo === sec.titulo) || sec; alvo.itens.splice(Math.min(ii, alvo.itens.length), 0, item); if (!VAL.dados.secoes.includes(alvo)) VAL.dados.secoes.push(alvo); }));
+  }));
+  $$("#val-secoes [data-del-secao]").forEach((b) => b.addEventListener("click", async () => {
+    const si = +b.dataset.delSecao, sec = d.secoes[si];
+    if (!(await confirmar("Apagar esta parte inteira?", `<b>${esc(sec.titulo)}</b> com ${sec.itens.length} ${sec.itens.length === 1 ? "linha" : "linhas"}.`))) return;
+    d.secoes.splice(si, 1); renderValidados();
+    avisoDesfazer(`Parte "${sec.titulo}" apagada.`, () => voltarValidado(() => VAL.dados.secoes.splice(Math.min(si, VAL.dados.secoes.length), 0, sec)));
+  }));
+}
+/* Desfazer uma exclusão: ainda editando, só volta na tela; se já salvou, volta e salva de novo */
+async function voltarValidado(repor) {
+  repor();
+  if (VAL.editando) { renderValidados(); aviso("↩ Voltou. Lembre de clicar em Salvar."); return; }
+  const r = await tenta(() => api("/api/ajustes-validados", { method: "PUT", json: VAL.dados }));
+  if (r) { VAL.dados = r; renderValidados(); aviso("↩ Voltou e foi salvo."); }
 }
 $("#val-editar").addEventListener("click", () => { VAL.copia = JSON.stringify(VAL.dados); VAL.editando = true; renderValidados(); });
 $("#val-cancelar").addEventListener("click", () => { VAL.dados = JSON.parse(VAL.copia); VAL.editando = false; renderValidados(); });

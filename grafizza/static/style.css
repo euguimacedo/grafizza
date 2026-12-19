@@ -436,7 +436,7 @@ body.escuro nav button.ativo i { background: var(--turq); color: #16181c; box-sh
   background: var(--tinta); color: var(--branco); border-color: var(--tinta); box-shadow: 0 8px 24px rgba(0,0,0,.25); font-size: 15px; }
 body.escuro #btn-assistente { background: var(--turq); color: #16181c; border-color: var(--turq); }
 #btn-assistente.aberto span { display: none; }
-#aviso { bottom: 84px; }
+#aviso { bottom: 24px; right: auto; left: 50%; transform: translateX(-50%); align-items: center; }   /* no meio, para não cobrir botões da direita */
 #assistente { position: fixed; right: 18px; bottom: 80px; z-index: 36; width: min(420px, calc(100vw - 36px)); height: min(640px, calc(100vh - 110px));
   background: var(--branco); border: 1px solid var(--linha); border-radius: 18px; box-shadow: 0 18px 48px rgba(0,0,0,.25);
   display: flex; flex-direction: column; overflow: hidden; }
@@ -460,3 +460,15 @@ body.escuro #btn-assistente { background: var(--turq); color: #16181c; border-co
 .as-entrada { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--linha); }
 .as-entrada input { flex: 1; } .as-entrada button { padding: 8px 14px; }
 @media print { #btn-assistente, #assistente { display: none !important; } }
+
+/* aviso com Desfazer e caixa de confirmação */
+#aviso div.com-desfazer { display: flex; align-items: center; gap: 14px; position: relative; overflow: hidden; padding-bottom: 14px; }
+#aviso div.com-desfazer button { background: var(--turq); color: #16181c; border: 0; border-radius: 999px; padding: 6px 14px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+#aviso div.com-desfazer i { position: absolute; left: 0; bottom: 0; height: 4px; width: 100%; background: var(--turq); transform-origin: left; animation: encolher linear forwards; }
+@keyframes encolher { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+.confirmar-caixa { text-align: center; border-top: 5px solid #f04438; }
+.confirmar-caixa .conf-icone { font-size: 34px; line-height: 1; margin-bottom: 8px; }
+.confirmar-caixa .conf-texto { overflow-wrap: anywhere; }
+.confirmar-caixa .linha { justify-content: center; margin-top: 14px; }
+/* a barra de Salvar dos Ajustes validados não fica embaixo do botão do Assistente */
+@media (max-width: 1820px) { .val-salvar { padding-right: 190px; } }

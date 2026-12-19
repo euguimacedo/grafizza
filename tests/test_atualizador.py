@@ -175,3 +175,17 @@ def test_assistente_so_le_e_gera_relatorios(tmp_path, monkeypatch):
     for tipo in ("pendencias", "plt", "relatorio", "ajustes", "pastas"):
         assert c.get(f"/api/assistente/{tipo}").status_code == 200
     assert c.get("/api/assistente/relatorio.pdf?periodo=hoje").status_code == 200
+
+
+def test_ajustes_validados_linha_apagada_volta_no_lugar(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAFIZZA_DADOS", str(tmp_path / "dados"))
+    from grafizza import ajustes_validados as V, store
+    d = V.carregar()
+    eq = d["secoes"][0]
+    eq["itens"] = [i for i in eq["itens"] if i["ajuste"] != "Papel: fornecedor"]
+    eq["itens"].append({"ajuste": "Minha linha", "valor": "x", "obs": ""})
+    d["versao_padrao"] = V.PADRAO_VERSAO - 1
+    store.gravar_json(V._arquivo(), d)
+    nomes = [i["ajuste"] for i in V.carregar()["secoes"][0]["itens"]]
+    assert nomes.index("Papel: fornecedor") == nomes.index("Papel: produto comprado") + 1
+    assert nomes[-1] == "Minha linha"

@@ -10,7 +10,7 @@ import datetime as _dt
 
 from . import config, store
 
-PADRAO_VERSAO = 6
+PADRAO_VERSAO = 7
 
 PADRAO = [
     {"titulo": "Equipamentos", "itens": [
@@ -194,14 +194,19 @@ def _incluir_novidades(d: dict) -> dict:
             pos = next((i for i, p in enumerate(_padrao()) if p["titulo"] == nova["titulo"]), len(secoes))
             secoes.insert(min(pos, len(secoes)), nova)
             continue
+        anterior = None
         for item in nova["itens"]:
             atual = next((i for i in sec["itens"] if _chave(i.get("ajuste")) == _chave(item["ajuste"])), None)
             if atual is None:
-                sec["itens"].append(item)
+                # volta no lugar certo: logo depois da linha que vem antes dela no modelo
+                pos = next((k + 1 for k, i in enumerate(sec["itens"]) if anterior is not None
+                            and _chave(i.get("ajuste")) == _chave(anterior)), len(sec["itens"]))
+                sec["itens"].insert(pos, item)
             elif _pendente(atual.get("valor")) and not _pendente(item["valor"]):
                 atual["valor"] = item["valor"]
                 if not atual.get("obs") or atual.get("obs", "").startswith("Preencher"):
                     atual["obs"] = item["obs"]
+            anterior = item["ajuste"]
     d["secoes"] = secoes
     return d
 
