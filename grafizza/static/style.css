@@ -77,7 +77,7 @@ fieldset { border: 1px solid var(--linha); border-radius: 12px; margin: 0 0 14px
 
 /* ---------- início ---------- */
 .boas-vindas { margin-bottom: 18px; } .boas-vindas p { color: var(--suave); margin: 0; }
-.inicio-grade { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr); gap: 18px; align-items: start; }
+.inicio-grade { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1.1fr); gap: 18px; align-items: start; }
 .soltar { display: flex; flex-direction: column; align-items: center; gap: 4px; border: 2px dashed var(--turq-borda); border-radius: var(--raio); padding: 36px 20px; text-align: center; cursor: pointer; color: var(--suave); background: var(--turq-claro); transition: background .15s, border-color .15s; }
 .soltar b { color: var(--tinta); font-size: 17px; }
 .soltar-icone { width: 52px; height: 52px; border-radius: 50%; background: var(--turq); color: var(--tinta); display: grid; place-items: center; font-size: 24px; margin-bottom: 6px; }
@@ -381,8 +381,8 @@ button.perigo:hover { background: #fdecea; }
 .lista-passos li.feito span { text-decoration: line-through; color: var(--suave); }
 .mini-opcao { font-size: 13px; color: var(--suave); display: flex; gap: 6px; align-items: center; }
 
-.filtro-lotes { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
-.filtro-lotes button { padding: 4px 10px; font-size: 13px; border-radius: 999px; }
+.filtro-lotes { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 10px; }
+.filtro-lotes button { padding: 4px 9px; white-space: nowrap; font-size: 13px; border-radius: 999px; }
 .filtro-lotes button.ativo { background: var(--tinta); color: var(--branco); border-color: var(--tinta); }
 .filtro-datas { display: flex; gap: 10px; margin-bottom: 10px; font-size: 13px; }
 .filtro-datas[hidden] { display: none; }

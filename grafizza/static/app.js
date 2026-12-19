@@ -275,6 +275,7 @@ function noPeriodo(l) {
   const d = (l.criado || "").slice(0, 10), hoje = diaISO(new Date());
   const antes = (n) => { const x = new Date(); x.setDate(x.getDate() - n); return diaISO(x); };
   if (LOTES.per === "hoje") return d === hoje;
+  if (LOTES.per === "ontem") return d === antes(1);
   if (LOTES.per === "7") return d >= antes(6);
   if (LOTES.per === "30") return d >= antes(29);
   if (LOTES.per === "custom") return (!$("#lotes-de").value || d >= $("#lotes-de").value) && (!$("#lotes-ate").value || d <= $("#lotes-ate").value);
@@ -298,7 +299,7 @@ function renderLotes() {
   $(".filtro-datas").hidden = LOTES.per !== "custom";
   const vis = LOTES.lista.filter(noPeriodo);
   const abertos = vis.filter((l) => !l.concluido_em), feitos = vis.filter((l) => l.concluido_em);
-  const nomePer = { hoje: "hoje", 7: "nos últimos 7 dias", 30: "nos últimos 30 dias", custom: "nesse período", tudo: "" }[LOTES.per];
+  const nomePer = { hoje: "hoje", ontem: "ontem", 7: "nos últimos 7 dias", 30: "nos últimos 30 dias", custom: "nesse período", tudo: "" }[LOTES.per];
   $("#lista-lotes").innerHTML = abertos.length ? abertos.map(cartaoLote).join("")
     : LOTES.lista.length ? `<div class="vazio">Nenhum lote em andamento ${nomePer}.</div>`
       : `<div class="vazio">Nenhum lote ainda.<br>Importe a planilha ao lado para começar.</div>`;
