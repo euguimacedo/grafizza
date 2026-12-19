@@ -160,3 +160,18 @@ def test_proximos_passos(tmp_path, monkeypatch):
     s = P.salvar(itens)
     assert len(s) == len(itens) - 1 and s[1]["feito"] and s[1]["feito_em"]
     assert P.carregar()[1]["feito"]
+
+
+def test_assistente_so_le_e_gera_relatorios(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAFIZZA_DADOS", str(tmp_path / "dados"))
+    from grafizza import assistente as A, web
+    p = A.pendencias()
+    assert isinstance(p, dict)
+    assert isinstance(A.diagnostico_plt(), list)
+    assert A.relatorio("hoje")
+    assert A.relatorio_xlsx("7dias")[:2] == b"PK"
+    assert A.relatorio_pdf("hoje")[:4] == b"%PDF"
+    c = web.app.test_client()
+    for tipo in ("pendencias", "plt", "relatorio", "ajustes", "pastas"):
+        assert c.get(f"/api/assistente/{tipo}").status_code == 200
+    assert c.get("/api/assistente/relatorio.pdf?periodo=hoje").status_code == 200

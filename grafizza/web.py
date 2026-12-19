@@ -477,6 +477,37 @@ def validados_put():
     return jsonify(ajustes_validados.salvar(request.get_json() or {}))
 
 
+# --------------------------------------------------------------------------- assistente (só leitura)
+@app.get("/api/assistente/<tipo>")
+def assistente_dados(tipo):
+    from . import assistente
+    if tipo == "pendencias":
+        return jsonify(assistente.pendencias())
+    if tipo == "plt":
+        return jsonify(assistente.diagnostico_plt())
+    if tipo == "relatorio":
+        return jsonify(assistente.relatorio(request.args.get("periodo", "hoje")))
+    if tipo == "ajustes":
+        return jsonify(assistente.ajustes(request.args.get("parte", "")))
+    if tipo == "pastas":
+        return jsonify(assistente.onde_ficam())
+    abort(404)
+
+
+@app.get("/api/assistente/relatorio.<ext>")
+def assistente_relatorio_arquivo(ext):
+    from . import assistente
+    per = request.args.get("periodo", "hoje")
+    nome = f"relatorio_producao_{per}_{__import__('datetime').date.today().isoformat()}"
+    if ext == "xlsx":
+        return Response(assistente.relatorio_xlsx(per), headers={"Content-Disposition": f'attachment; filename="{nome}.xlsx"'},
+                        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    if ext == "pdf":
+        return Response(assistente.relatorio_pdf(per), mimetype="application/pdf",
+                        headers={"Content-Disposition": f'inline; filename="{nome}.pdf"'})
+    abort(404)
+
+
 @app.get("/api/registro")
 def registro_get():
     L.preencher_registro_antigo()
