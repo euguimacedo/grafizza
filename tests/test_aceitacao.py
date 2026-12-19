@@ -769,3 +769,20 @@ def test_trocar_pasta_dos_pdfs(dados):
         config.definir_pasta_saida("pasta-sem-caminho-completo")
     config.definir_pasta_saida(None)
     assert config.pasta_saida() == config.pasta_saida_padrao()
+
+
+def test_plt_quadrado_com_voltinhas_do_blade_offset():
+    """Quadrado no PLT do CameraCut: só pontos nos cantos (todos à mesma distância do centro) e voltinhas do
+    blade offset que passam ~0,35 mm do canto. Tem que ser lido como quadrado de 70 mm, não como círculo de 70,7."""
+    from grafizza import plt
+    def quadrado(x0, y0, L=2800, o=14):     # unidades de 1/40 mm, mesmo desenho do CameraCut
+        x1, y1 = x0 + L, y0 + L
+        return [(x0, y0 - o), (x0, y1 + o - 0), (x0 + 7, y1 - 2), (x0 + 12, y1 - 7), (x0 + o, y1),
+                (x1 + o, y1), (x1 + 12, y1 - 7), (x1 + 7, y1 - 12), (x1, y1 - o),
+                (x1, y0 - o + 0), (x1 - 7, y0 - 12 + 2), (x1 - 12, y0 - 7), (x1 - o, y0),
+                (x0 - o, y0), (x0 - 12, y0 + 7), (x0 - 7, y0 + 12), (x0, y0 + o), (x0, y0 + 28)]
+    fs = plt.formas([quadrado(1560, 400), quadrado(4440, 400)], 40)
+    for f in fs:
+        assert not f["redondo"]
+        assert abs(f["w"] - 70.0) < 0.05 and abs(f["h"] - 70.0) < 0.05
+    assert abs((fs[1]["cx"] - fs[0]["cx"]) - 72.0) < 0.05

@@ -98,22 +98,47 @@ def _caixa(pontos):
 
 
 def _redondo(pontos, cx, cy):
-    """Muitos pontos, todos à mesma distância do centro -> círculo."""
+    """Muitos pontos, todos à mesma distância do centro e espalhados na volta inteira -> círculo.
+    (Um quadrado só tem pontos nos 4 cantos: também ficam à mesma distância do centro, mas em 4 direções.)"""
     if len(pontos) < 12:
         return False
     d = [math.hypot(px - cx, py - cy) for px, py in pontos]
     media = sum(d) / len(d)
-    return media > 0 and (max(d) - min(d)) / media < 0.06
+    if not (media > 0 and (max(d) - min(d)) / media < 0.06):
+        return False
+    ang = sorted(math.atan2(py - cy, px - cx) for px, py in pontos)
+    lacunas = [b - a for a, b in zip(ang, ang[1:])] + [ang[0] + 2 * math.pi - ang[-1]]
+    return max(lacunas) < math.radians(40)
+
+
+def _lados_retos(pontos, x0, y0, x1, y1):
+    """Retângulo pelos lados retos (verticais e horizontais longos), ignorando as voltinhas do blade offset nos
+    cantos, que passam alguns décimos de mm do canto. Devolve (x0, y0, x1, y1) ou None se não for retângulo."""
+    lx, ly = x1 - x0, y1 - y0
+    vert, hor = [], []
+    for (ax, ay), (bx, by) in zip(pontos, pontos[1:]):
+        if abs(ax - bx) <= 1 and abs(by - ay) > 0.3 * ly:
+            vert.append((ax + bx) / 2)
+        elif abs(ay - by) <= 1 and abs(bx - ax) > 0.3 * lx:
+            hor.append((ay + by) / 2)
+    if len(vert) < 2 or len(hor) < 2 or max(vert) - min(vert) < 0.3 * lx or max(hor) - min(hor) < 0.3 * ly:
+        return None
+    return min(vert), min(hor), max(vert), max(hor)
 
 
 def formas(tracados, unid_por_mm):
     out = []
     for t in tracados:
         x0, y0, x1, y1 = _caixa(t)
-        w, h = (x1 - x0) / unid_por_mm, (y1 - y0) / unid_por_mm
         cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-        out.append({"cx": cx / unid_por_mm, "cy": cy / unid_por_mm, "w": w, "h": h,
-                    "redondo": _redondo(t, cx, cy)})
+        redondo = _redondo(t, cx, cy)
+        if not redondo:
+            r = _lados_retos(t, x0, y0, x1, y1)
+            if r:
+                x0, y0, x1, y1 = r
+                cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        w, h = (x1 - x0) / unid_por_mm, (y1 - y0) / unid_por_mm
+        out.append({"cx": cx / unid_por_mm, "cy": cy / unid_por_mm, "w": w, "h": h, "redondo": redondo})
     return out
 
 
