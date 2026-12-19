@@ -417,3 +417,10 @@ body.escuro .val-tabela input.val-pend { background: #33250d; }
 body.escuro #menu-lista button { color: var(--tinta); }
 body.escuro .filtro-lotes button.ativo { background: var(--turq); color: #16181c; border-color: var(--turq); }
 body.escuro nav button.ativo i { background: var(--turq); color: #16181c; box-shadow: 0 0 0 4px var(--turq-claro); }
+
+#btn-topo { position: fixed; right: 18px; top: 50%; transform: translateY(-50%); z-index: 15; width: 46px; height: 46px; padding: 0;
+  border-radius: 50%; font-size: 22px; line-height: 1; background: var(--turq); border-color: var(--turq); color: #16181c;
+  box-shadow: 0 6px 18px rgba(0,0,0,.22); }
+#btn-topo:hover { background: #00d8c5; }
+#btn-topo[hidden] { display: none; }
+@media print { #btn-topo { display: none !important; } }

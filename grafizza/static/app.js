@@ -1539,3 +1539,8 @@ $("#btn-tema").addEventListener("click", () => {
   localStorage.setItem("grafizza_tema", escuro ? "escuro" : "claro"); aplicarTema(escuro);
   if (typeof desenharAdesivo === "function" && ED.gab) desenharAdesivo();
 });
+
+/* Botão de voltar ao topo: aparece no meio da lateral direita quando a página rola para baixo */
+const mostrarTopo = () => { $("#btn-topo").hidden = window.scrollY < 300; };
+window.addEventListener("scroll", mostrarTopo, { passive: true }); mostrarTopo();
+$("#btn-topo").addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
