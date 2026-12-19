@@ -10,7 +10,7 @@ import datetime as _dt
 
 from . import config, store
 
-PADRAO_VERSAO = 4
+PADRAO_VERSAO = 5
 
 PADRAO = [
     {"titulo": "Equipamentos", "itens": [
@@ -18,6 +18,8 @@ PADRAO = [
         ["Plotter de recorte 2", "CamPro A3 Pro – WMS Hybrid Dual Head", "Tags: corte total e vinco. Perfil próprio na parte \"Plotter 2\" (a validar)"],
         ["Impressora", "Konica Minolta C368 (driver PS)", ""],
         ["Papel", "Colacril Couchê 80 g / ADC200 / 90 g, 190 g/m², SRA3 320 × 450 mm", ""],
+        ["Papel: produto comprado", "Adesivo Brilho Colacril ADC200 · 320 × 450 mm · pacote com 400 folhas", ""],
+        ["Papel: fornecedor", "Camila Papéis", "Preço, frete e pagamento: escreva aqui (fica só neste computador)"],
     ]},
     {"titulo": "Moldes: espaçamento recomendado (menos folhas e menos sobra)", "itens": [
         ["Regra", "3 mm só onde a quantidade é a mesma; nos outros, 2 mm", "Assim nunca se gasta folha a mais. Vale para redondo e quadrado (quadrado sem cantos arredondados)"],
