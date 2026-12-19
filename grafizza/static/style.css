@@ -414,6 +414,8 @@ body.escuro nav button i, body.escuro .tag, body.escuro .progresso-mini, body.es
 body.escuro nav button.feito i { background: #2a3038; color: var(--turq); }
 body.escuro th, body.escuro .miniatura.vazia, body.escuro .orig-cor, body.escuro .lote-item.concluido { background: #1f242b; }
 body.escuro .sem-molde, body.escuro .mini-soltar, body.escuro .conferir-plt { background: var(--branco); }
+body.escuro .soltar:hover, body.escuro .soltar.sobre { background: #14504a; }
+body.escuro .mini-soltar:hover, body.escuro .mini-soltar.sobre { background: #14504a; }
 body.escuro #aviso div, body.escuro .info-texto { background: #2a3038; color: #fff; }
 body.escuro .miniatura, body.escuro #cv-adesivo, body.escuro #cv-original, body.escuro .cmp-vista {
   background: repeating-conic-gradient(#232931 0 25%, #1a1f25 0 50%) 0 0/16px 16px; }
