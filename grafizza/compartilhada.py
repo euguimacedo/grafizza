@@ -223,14 +223,17 @@ def _etiquetas(c, g, fils, folha):
         altura_bloco = abs(y_ini - y_fim) + h * mm - 4 * mm
         if livre >= 2.0:
             # em pé na margem: o tamanho cabe na largura da margem e na altura do bloco
-            t0 = min(7.0, livre / 0.254 * 0.9)
+            t0 = min(6.0, livre / 0.254 * 0.9)
             for texto in (texto, f"ID Ped.: {b['pedido']}_Fil.{b['fileira_de']}-{b['fileira_ate']}", f"{b['pedido']}_Fil.{b['fileira_de']}-{b['fileira_ate']}"):
                 t = min(t0, t0 * altura_bloco / max(1, stringWidth(texto, fonte, t0)))
                 if t >= 3.5:
                     break
             if t < 3.0:
                 continue
-            x = (MARGEM_IMPRESSORA_MM + livre / 2) * mm
+            # o mais perto possível dos adesivos (longe da borda do papel, onde a impressora pode cortar):
+            # a parte de cima das letras fica a 0,8 mm da sangria do primeiro adesivo
+            borda_adesivo = (min(xs) - w / 2 - sang - 0.8) * mm
+            x = borda_adesivo - t * 0.72 / 2 - t * 0.15          # centro da altura das letras
             c.saveState()
             c.translate(x, (y_ini + y_fim) / 2)
             c.rotate(90)
@@ -256,7 +259,9 @@ def _gerar_pdf_grupo(lote, grp, destino, apenas=None, reposicao=False):
     itens = {it["id"]: it for it in lote["itens"]}
     W, H = g["pagina"]["largura_mm"] * mm, g["pagina"]["altura_mm"] * mm
     tmp = destino.with_suffix(".camada.pdf")
+    tmp_topo = destino.with_suffix(".topo.pdf")
     c = rl_canvas.Canvas(str(tmp), pageCompression=1)
+    topo = rl_canvas.Canvas(str(tmp_topo), pageCompression=1)
     total = len(grp["folhas"])
     indices = list(range(total)) if apenas is None else [i for i in apenas if 0 <= i < total]
     cache = {}
@@ -270,20 +275,25 @@ def _gerar_pdf_grupo(lote, grp, destino, apenas=None, reposicao=False):
                 cache[cam] = artes.abrir_info(cam)
             pos = [p for i in range(b["fileira_de"] - 1, b["fileira_ate"]) for p in fils[i]]
             pdfgen.desenhar_bloco(c, g, pos, it, cam, cache[cam], pdfgen.ajuste_padrao(it))
-        _separadores(c, g, fils, folha)
-        _etiquetas(c, g, fils, folha)
-        pdfgen.desenhar_legenda(c, g, _legenda(folha, n, total, g, reposicao, itens))
         c.showPage()
+        # camada de cima: textos e linha tracejada, sempre visíveis
+        topo.setPageSize((W, H))
+        _separadores(topo, g, fils, folha)
+        _etiquetas(topo, g, fils, folha)
+        pdfgen.desenhar_legenda(topo, g, _legenda(folha, n, total, g, reposicao, itens))
+        topo.showPage()
     c.save()
+    topo.save()
     over = PdfReader(str(tmp))
+    textos = PdfReader(str(tmp_topo))
     w = PdfWriter()
     bp = gab.caminho_base(g)
     base = gab.pagina_base(bp) if bp else None
     for k, i in enumerate(indices):
         folha = grp["folhas"][i]
         pagina = w.add_blank_page(width=W, height=H)
-        camadas = [over.pages[k]] if base is None else (
-            [over.pages[k], base] if g.get("camada_base", "acima") == "acima" else [base, over.pages[k]])
+        camadas = ([over.pages[k]] if base is None else (
+            [over.pages[k], base] if g.get("camada_base", "acima") == "acima" else [base, over.pages[k]])) + [textos.pages[k]]
         for cam in camadas:
             llx, lly = float(cam.mediabox.left), float(cam.mediabox.bottom)
             if llx or lly:
@@ -297,6 +307,7 @@ def _gerar_pdf_grupo(lote, grp, destino, apenas=None, reposicao=False):
     with open(destino, "wb") as fh:
         w.write(fh)
     tmp.unlink(missing_ok=True)
+    tmp_topo.unlink(missing_ok=True)
 
 
 def _lista_pdf(caminho, plano, lote, pdfs):
