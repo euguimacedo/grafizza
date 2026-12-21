@@ -165,7 +165,9 @@ async function adicionarPlanilhas(arquivos) {
   for (const arq of arquivos) {
     if (!/\.(xlsx|xlsm|csv|txt)$/i.test(arq.name)) { aviso(`${arq.name}: use planilhas .xlsx ou .csv.`, true); continue; }
     const fd = new FormData(); fd.append("arquivo", arq);
-    const p = await tenta(() => api("/api/importar/previa", { method: "POST", body: fd }));
+    let erro = null;
+    const p = await api("/api/importar/previa", { method: "POST", body: fd }).catch((e) => { erro = e.message; return null; });
+    if (!p) { S.previas.push({ erro: erro || "não consegui abrir o arquivo", nome_arquivo: arq.name, leitura: { faltando: [], total: 0 } }); aviso(`⚠ Não consegui ler ${arq.name}.`, true); continue; }
     if (p) { S.previas.push(Object.assign(p, { leitura: null })); aviso(`✓ Planilha recebida: ${arq.name}${p.canal ? ` · ${p.canal}` : ""}`, false, 6000); }
   }
   renderPrevias();
@@ -184,6 +186,9 @@ function renderPrevias() {
   if (!S.previas.length) { el.innerHTML = ""; return; }
   el.innerHTML = `<div class="resultado-import">
     ${S.previas.map((p, i) => {
+      if (p.erro) return `<div class="bloco-previa" data-i="${i}"><div class="bloco-topo"><h3>📄 ${esc(p.nome_arquivo)}</h3>
+          <button class="link" data-remover-planilha>tirar</button></div>
+        ${alertaPlanilha("Não consegui ler esta planilha.", "", `<p class="dica">Motivo: ${esc(p.erro)}. Ela pode estar com senha, corrompida ou não ser .xlsx/.csv: abra no Excel, salve como .xlsx e tente de novo.</p>`)}</div>`;
       const opc = (campo) => `<select data-campo="${campo}"><option value="">— não usar —</option>${p.cabecalhos.map((c) =>
         `<option ${p.mapeamento[campo] === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>`;
       return `<div class="bloco-previa" data-i="${i}">
@@ -208,6 +213,7 @@ function renderPrevias() {
   </div>`;
   S.previas.forEach((p, i) => {
     const bloco = $(`.bloco-previa[data-i="${i}"]`);
+    if (p.erro) { $("[data-remover-planilha]", bloco).addEventListener("click", () => { S.previas.splice(i, 1); renderPrevias(); }); return; }
     $$("select[data-campo]", bloco).forEach((sel) => sel.addEventListener("change", () => atualizarLeitura(i)));
     $(".linha-cab", bloco).addEventListener("change", (e) => recarregarPrevia(i, e.target.value));
     $("[data-remover-planilha]", bloco).addEventListener("click", () => { S.previas.splice(i, 1); renderPrevias(); });
@@ -215,8 +221,8 @@ function renderPrevias() {
   });
   $("#btn-cancelar-import").addEventListener("click", () => { S.previas = []; renderPrevias(); });
   $("#btn-importar").addEventListener("click", async () => {
-    const arquivos = S.previas.map((p, i) => ({ token: p.token, nome_arquivo: p.nome_arquivo, canal: p.canal || "",
-      mapeamento: lerMapeamento(i), linha_cabecalho: +$(`.bloco-previa[data-i="${i}"] .linha-cab`).value }));
+    const arquivos = S.previas.map((p, i) => p.erro ? null : ({ token: p.token, nome_arquivo: p.nome_arquivo, canal: p.canal || "",
+      mapeamento: lerMapeamento(i), linha_cabecalho: +$(`.bloco-previa[data-i="${i}"] .linha-cab`).value })).filter(Boolean);
     const l = await tenta(() => api("/api/importar/confirmar", { method: "POST", json: { arquivos, nome: $("#nome-lote").value } }));
     if (!l) return;
     const rep = (l.repetidos_ignorados || []).length;
@@ -233,6 +239,21 @@ function listarColunas(i) {
     ${p.cabecalhos.map((c, k) => `<tr class="${usoDe[c] ? "usada" : ""} ${String(l0[k] ?? "").trim() ? "" : "vazia"}"><td>${esc(c)}</td>
       <td>${String(l0[k] ?? "").trim() ? esc(l0[k]) : "<small>vazio</small>"}</td><td>${usoDe[c] ? `<span class="st info">${esc(usoDe[c])}</span>` : ""}</td></tr>`).join("")}</table>`;
 }
+/* Planilha vazia ou com erro: alerta com a dica de como exportar de novo, conforme o canal */
+function dicaExportar(canal) {
+  const c = String(canal || "").toLowerCase();
+  const geral = [`Confira o <b>período</b>: ele precisa incluir a <b>data da compra</b> (às vezes o número do pedido tem outra data). Na dúvida, exporte os <b>últimos 7 dias</b>: pedidos repetidos entram uma vez só.`,
+    `Confira se nenhum <b>filtro de status</b> ficou ligado na hora de exportar (ex.: só "em aberto"): pedidos com nota ou etiqueta já feitas podem ficar de fora.`];
+  const por = c.includes("upseller") ? [`No <b>UpSeller</b>: em Pedidos, escolha o status certo (ex.: "Para imprimir" / "Processados") ou "Todos", ajuste o período e use <b>Exportar</b>.`]
+    : c.includes("shopee") ? [`Na <b>Shopee</b>: os pedidos com etiqueta já impressa não saem no "Exportar" da aba <b>A Enviar</b>. Use a aba <b>Todos</b> → Exportar.`]
+    : c.includes("tiktok") ? [`No <b>TikTok Shop</b>: em Pedidos, use <b>Exportar</b> com "Todos os pedidos" no período. A 2ª linha de descrição das colunas é normal.`]
+    : c.includes("mercado") ? [`No <b>Mercado Livre</b>: em Vendas, ajuste o período e confira os filtros (ex.: "Para enviar" esconde as que já têm etiqueta) antes de <b>Baixar o relatório</b> (Excel).`]
+    : [];
+  return `<ul class="lista-ok dica-exportar">${[...por, ...geral].map((t) => `<li>💡 ${t}</li>`).join("")}</ul>`;
+}
+function alertaPlanilha(titulo, canal, extra = "") {
+  return `<div class="alerta-planilha"><p class="st atencao">⚠ ${titulo}</p>${extra}<p class="dica"><b>Exporte de novo</b> e arraste a planilha nova:</p>${dicaExportar(canal)}</div>`;
+}
 async function atualizarLeitura(i) {
   const p = S.previas[i], bloco = $(`.bloco-previa[data-i="${i}"]`); if (!p || !bloco) return;
   listarColunas(i);
@@ -240,7 +261,7 @@ async function atualizarLeitura(i) {
   const el = $(".leitura", bloco); if (!r || !el) return;
   p.leitura = r;
   if (r.faltando.length) {
-    el.innerHTML = `<p class="st atencao">⚠ Não encontrei a coluna de ${r.faltando.map(esc).join(" e ")}. Escolha abaixo.</p>`;
+    el.innerHTML = alertaPlanilha(`Não encontrei a coluna de ${r.faltando.map(esc).join(" e ")}. Escolha abaixo em "Ajustar colunas" ou confira se é a planilha certa.`, p.canal);
     $(".det-colunas", bloco).open = true;
   } else {
     const st = (x) => !x.kits ? `<span class="st erro">⚠ quantidade não encontrada</span>`
@@ -250,12 +271,14 @@ async function atualizarLeitura(i) {
     if (algumSemKit) $(".det-colunas", bloco).open = true;
     const pul = (r.pulados || []).length ? `<p class="dica">⏭ ${plural(r.pulados.length, "pedido cancelado ou não pago ficou", "pedidos cancelados ou não pagos ficaram")} de fora: ${r.pulados.map((x) => `${esc(x.pedido)} (${esc(x.status)})`).join(", ")}</p>` : "";
     if (!r.total && !(p.linhas || []).length) {
-      el.innerHTML = `<p class="st atencao">⚠ Esta planilha veio vazia: só tem a linha dos títulos, nenhum pedido.</p>
-        <p class="dica">Exporte de novo. Na Shopee, os pedidos com etiqueta já impressa não saem no "Exportar" da aba <b>A Enviar</b>:
-        use a aba <b>Todos</b> → Exportar, com o período dos pedidos.</p>`;
-      return;
-    }
-    el.innerHTML = pul + `<p class="dica">${plural(r.total, "pedido", "pedidos")} nesta planilha:</p>
+      el.innerHTML = alertaPlanilha("Esta planilha veio vazia: só tem a linha dos títulos, nenhum pedido.", p.canal);
+    } else if (!r.total && (r.pulados || []).length) {
+      el.innerHTML = alertaPlanilha(`Todos os pedidos desta planilha estão cancelados ou não pagos: nada para produzir.`, p.canal, pul);
+    } else if (!r.total) {
+      el.innerHTML = alertaPlanilha("Li a planilha, mas não achei nenhum pedido nas linhas.", p.canal,
+        `<p class="dica">Se ela tem pedidos, confira em "Ajustar colunas" a coluna do <b>pedido</b> e a da <b>quantidade</b>, e a <b>linha do cabeçalho</b>.</p>`);
+      $(".det-colunas", bloco).open = true;
+    } else el.innerHTML = pul + `<p class="dica">${plural(r.total, "pedido", "pedidos")} nesta planilha:</p>
       ${r.itens.map((x) => `<div class="leitura-cartao"><div><div class="pedido">Pedido ${esc(x.pedido)}</div>
         <div class="frase">${esc(fraseProduto(x))} <small>${esc(fraseKits(x))}</small></div>
         ${fraseConferencia(x)}
@@ -263,7 +286,7 @@ async function atualizarLeitura(i) {
       ${r.total > r.itens.length ? `<p class="dica">… e mais ${r.total - r.itens.length}.</p>` : ""}
       ${algumSemKit ? `<p class="st erro">Confira em “Ajustar colunas” qual coluna tem a quantidade comprada.</p>` : ""}`;
   }
-  const prontas = S.previas.every((q) => q.leitura && !q.leitura.faltando.length);
+  const prontas = S.previas.every((q) => q.erro || (q.leitura && !q.leitura.faltando.length));
   const total = S.previas.reduce((t, q) => t + (q.leitura ? q.leitura.total : 0), 0);
   const btn = $("#btn-importar");
   btn.disabled = !prontas || !total;

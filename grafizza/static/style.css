@@ -477,3 +477,8 @@ body.escuro #btn-assistente { background: var(--turq); color: #16181c; border-co
 #g-plt-res.destaque-res { animation: piscar-res 1.2s ease-in-out 3; border-radius: 10px; }
 @keyframes piscar-res { 50% { box-shadow: 0 0 0 4px var(--turq); } }
 #g-plt-res .st { font-size: 15px; }
+
+/* alerta de planilha vazia ou com erro */
+.alerta-planilha { border: 1px solid #f5b54a; background: rgba(245,181,74,.08); border-radius: 12px; padding: 10px 14px; margin: 6px 0; }
+.alerta-planilha .st { margin-top: 0; }
+.dica-exportar { margin: 4px 0 2px; } .dica-exportar li { font-size: 13.5px; margin: 4px 0; color: var(--texto); } .dica-exportar li b { color: var(--tinta); }
