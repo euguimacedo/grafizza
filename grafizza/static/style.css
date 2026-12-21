@@ -488,3 +488,8 @@ body.escuro #btn-assistente { background: var(--turq); color: #16181c; border-co
 #nome-lote::placeholder { color: var(--suave); opacity: .7; font-style: italic; }
 .campos label:has(.nome-lote-linha) { grid-column: 1 / -1; max-width: 640px; } .nome-lote-linha { flex-wrap: nowrap; width: 100%; }
 .nome-lote-linha button { white-space: nowrap; flex: none; }
+
+/* moldes: datas e histórico de status */
+.gab-datas { display: block; margin-top: 4px; color: var(--suave); font-size: 12px; line-height: 1.5; }
+.gab-historico { border: 1px solid var(--linha); border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; font-size: 13.5px; }
+.gab-historico ul { margin: 6px 0 0; padding-left: 18px; } .gab-historico li { margin: 3px 0; }

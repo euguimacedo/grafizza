@@ -638,8 +638,8 @@ def skus_put():
 # --------------------------------------------------------------------------- gabaritos
 @app.get("/api/gabaritos")
 def gabs():
-    return jsonify([{**g, "capacidade": gab.capacidade(g), "validacao": gab.validar(g), "base_info": _base_info(g)}
-                    for g in gab.listar()])
+    return jsonify([{**g, "capacidade": gab.capacidade(g), "validacao": gab.validar(g), "base_info": _base_info(g),
+                     "historico_status": gab.historico_status(g)} for g in gab.listar()])
 
 
 def _base_info(g):
@@ -686,6 +686,7 @@ def gab_salvar():
     if dados.get("status") == "validado" and not dados.get("validado_em"):
         import datetime as _dt
         dados["validado_em"] = _dt.datetime.now().isoformat(timespec="seconds")
+    gab.registrar_status(dados, existente)
     g = gab.salvar(dados, base_pdf_origem=base)
     return jsonify({**g, "capacidade": gab.capacidade(g), "validacao": gab.validar(g)})
 

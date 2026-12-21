@@ -1278,12 +1278,26 @@ $("#btn-salvar-skus").addEventListener("click", async () => {
 });
 
 /* ------------------------------------------------------------------ gabaritos */
+/* Datas do molde: cadastrado em… e cada mudança de status (em teste -> validado) */
+const NOME_STATUS = { demonstracao: "exemplo", em_validacao: "em teste", validado: "validado" };
+const dataHora = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : `${d.toLocaleDateString("pt-BR")} ${d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`; };
+function datasMolde(g) {
+  if (g.status === "demonstracao") return "";
+  const h = g.historico_status || [], val = [...h].reverse().find((x) => x.status === "validado");
+  return `<small class="gab-datas">📅 Cadastrado em ${esc(dataHora(g.criado) || "?")}${g.status === "validado" && val ? `<br>✓ Validado em ${esc(dataHora(val.em))}` : ""}</small>`;
+}
+function historicoMolde(g) {
+  const h = g.historico_status || [];
+  if (!h.length) return "";
+  return `<div class="gab-historico"><b>Histórico do molde</b><ul>${h.map((x, k) => `<li>${esc(dataHora(x.em))} · ${k === 0 ? "cadastrado" : "passou para"} <span class="tag ${({ demonstracao: "demo", em_validacao: "pend", validado: "ok" })[x.status] || ""}">${esc(NOME_STATUS[x.status] || x.status)}</span></li>`).join("")}</ul></div>`;
+}
 async function carregarGabaritos() {
   S.gabaritos = (await tenta(() => api("/api/gabaritos"))) || [];
   const st = { demonstracao: "demo", em_validacao: "pend", validado: "ok" };
   $("#lista-gabaritos").innerHTML = S.gabaritos.map((g) => `<div class="gab-item ${S.gabAtual === g.id ? "ativo" : ""}" data-id="${g.id}">
     <b>${esc(g.nome)}</b> <span class="tag ${st[g.status]}">${({ demonstracao: "exemplo", em_validacao: "em teste", validado: "validado" })[g.status] || g.status}</span><br>
     <small>${g.capacidade} posições · ${g.corte_mm.largura}×${g.corte_mm.altura} mm ${g.formato} · ${g.tipo}</small><br><span class="plt">${esc(g.plt || "sem PLT")}</span>
+    ${datasMolde(g)}
     ${g.validacao.erros.length ? `<span class="tag erro">${g.validacao.erros.length} erro(s)</span>` : ""}
     ${g.status === "demonstracao" ? "" : g.plt_conferencia ? (g.plt_conferencia.ok ? `<span class="tag ok">✂ PLT conferido</span>` : g.plt_conferencia.ok === null ? `<span class="tag pend">✂ PLT não lido</span>` : `<span class="tag erro">✂ PLT não confere</span>`) : `<span class="tag pend">✂ PLT não conferido</span>`}</div>`).join("");
   $$(".gab-item").forEach((d) => d.addEventListener("click", () => { S.gabAtual = d.dataset.id; carregarGabaritos(); }));
@@ -1305,6 +1319,7 @@ function formGab(g) {
   const lg = n.legenda || { x: "", y: "", largura: "", altura: "", fonte_pt: 7, rotacao: 0, destacavel: false };
   const sel = (id, ops, v) => `<select id="${id}">${ops.map(([a, b]) => `<option value="${a}" ${String(v) === String(a) ? "selected" : ""}>${b}</option>`).join("")}</select>`;
   $("#titulo-form-gab").textContent = g ? `Molde: ${g.nome}` : "Novo molde";
+  setTimeout(() => { const f = $("#form-gab"); if (g && f && !$(".gab-historico", f)) f.insertAdjacentHTML("afterbegin", historicoMolde(g)); }, 0);
   S.baseToken = null;
   $("#form-gab").innerHTML = `
   <div class="jeito-facil">

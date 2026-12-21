@@ -198,3 +198,20 @@ def test_molde_nome_e_plt_completado(tmp_path, monkeypatch):
     assert G.normalizar({"nome": "x", "plt": "3x3cm_Quad_Gabarito"})["plt"] == "3x3cm_Quad_Gabarito.plt"
     assert G.normalizar({"nome": "x", "plt": "3x3cm_Quad_Gabarito.PLT"})["plt"] == "3x3cm_Quad_Gabarito.PLT"
     assert G.normalizar({"nome": "x", "plt": "3x3cm_Quad_Gabarito."})["plt"] == "3x3cm_Quad_Gabarito.plt"
+
+
+def test_moldes_em_ordem_e_historico_de_status(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAFIZZA_DADOS", str(tmp_path / "dados"))
+    from grafizza import gabaritos as G
+    pos = [{"n": 1, "x": 50, "y": 50}]
+    for nome, mm, formato in [("4q", 40, "quadrado"), ("3q", 30, "quadrado"), ("4r", 40, "redondo"), ("3r", 30, "redondo")]:
+        G.salvar(G.registrar_status({"nome": nome, "status": "em_validacao", "formato": formato,
+                                     "corte_mm": {"largura": mm, "altura": mm}, "posicoes": pos}))
+    assert [g["nome"] for g in G.listar()] == ["3r", "3q", "4r", "4q"]
+    g = next(x for x in G.listar() if x["nome"] == "3r")
+    novo = G.registrar_status({**g, "status": "validado"}, g)
+    assert [h["status"] for h in novo["historico_status"]] == ["em_validacao", "validado"]
+    assert novo["criado"] == g["criado"]
+    # molde antigo, sem histórico: montado com a data de cadastro e a de validação
+    assert [h["status"] for h in G.historico_status({"criado": "2026-12-17T10:00:00", "validado_em": "2026-12-18T09:00:00",
+                                                     "status": "validado"})] == ["em_validacao", "validado"]

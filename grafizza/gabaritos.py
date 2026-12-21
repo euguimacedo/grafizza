@@ -50,13 +50,49 @@ def _ajustar_nome(p, g):
     return g
 
 
+FORMATO_ORDEM = {"redondo": 0, "quadrado": 1}
+
+
+def ordem_lista(g):
+    """3×3 redondo, 3×3 quadrado, 4×4 redondo, 4×4 quadrado... (folha cheia antes da parcial; exemplo no fim)."""
+    c = g.get("corte_mm") or {}
+    return (g.get("status") == "demonstracao", float(c.get("largura") or 0), float(c.get("altura") or 0),
+            FORMATO_ORDEM.get(g.get("formato"), 9), g.get("tipo", "cheia") != "cheia", -capacidade(g),
+            str(g.get("nome") or "").lower())
+
+
+def historico_status(g) -> list:
+    """Quando o molde foi cadastrado e cada mudança de status (moldes antigos: montado com o que se sabe)."""
+    h = list(g.get("historico_status") or [])
+    if not h:
+        if g.get("criado"):
+            h.append({"status": "em_validacao" if g.get("status") != "demonstracao" else "demonstracao", "em": g["criado"]})
+        if g.get("validado_em"):
+            h.append({"status": "validado", "em": g["validado_em"]})
+    return h
+
+
+def registrar_status(novo: dict, antigo: dict = None) -> dict:
+    """Guarda no molde a data e a hora de cada mudança de status (em teste -> validado...)."""
+    agora = _dt.datetime.now().isoformat(timespec="seconds")
+    h = historico_status(antigo) if antigo else []
+    if not h:
+        h = [{"status": novo.get("status") or "em_validacao", "em": (antigo or {}).get("criado") or agora}]
+    elif h[-1]["status"] != novo.get("status"):
+        h.append({"status": novo.get("status"), "em": agora})
+    novo["historico_status"] = h
+    if antigo and antigo.get("criado"):
+        novo["criado"] = antigo["criado"]
+    return novo
+
+
 def listar() -> list:
     out = []
     for p in sorted(config.sub("gabaritos").glob("*/gabarito.json")):
         g = store.ler_json(p)
         if g:
             out.append(_ajustar_nome(p, g))
-    return out
+    return sorted(out, key=ordem_lista)
 
 
 def carregar(gid):
