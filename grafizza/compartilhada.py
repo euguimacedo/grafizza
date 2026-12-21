@@ -145,6 +145,57 @@ def _separadores(c, g, fils, folha):
     c.restoreState()
 
 
+MARGEM_IMPRESSORA_MM = 4.5     # a Konica não imprime colado na borda do papel
+
+
+def _etiquetas(c, g, fils, folha):
+    """Identifica cada pedido da folha compartilhada no próprio pedaço dele: depois de separar na tesoura,
+    cada parte continua dizendo de qual pedido é.
+
+    Onde houver margem do lado (3×3, 4×4, 7×7, 8×8), o texto vai em pé na margem esquerda, na altura das fileiras
+    do pedido, sem encostar nos adesivos. Sem margem (5×5, 6×6), vai pequeno no espaço logo acima da linha tracejada,
+    identificando o pedido de cima (o de baixo já tem a mini legenda no pé da folha)."""
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+    if len(folha["blocos"]) < 2:
+        return
+    w, h = g["corte_mm"]["largura"], g["corte_mm"]["altura"]
+    sang = float(g.get("sangria_mm") or 1.0)
+    xs = [p["x"] for l in fils for p in l]
+    livre = (min(xs) - w / 2 - sang - 0.8) - MARGEM_IMPRESSORA_MM          # mm livres na margem esquerda
+    tam_txt = f"{pdfgen.fmt_mm(w / 10)}x{pdfgen.fmt_mm(h / 10)}cm"
+    fonte = pdfgen.FONTE_LEGENDA
+    c.saveState()
+    c.setFillColorRGB(0, 0, 0)
+    for k, b in enumerate(folha["blocos"]):
+        texto = f"{b['pedido']} · Fil.{b['fileira_de']}-{b['fileira_ate']} · {tam_txt}"
+        y_ini = gab.para_pdf(g, fils[b["fileira_de"] - 1][0]["x"], fils[b["fileira_de"] - 1][0]["y"])[1]
+        y_fim = gab.para_pdf(g, fils[b["fileira_ate"] - 1][0]["x"], fils[b["fileira_ate"] - 1][0]["y"])[1]
+        altura_bloco = abs(y_ini - y_fim) + h * mm - 4 * mm
+        if livre >= 2.0:
+            # em pé na margem: o tamanho cabe na largura da margem e na altura do bloco
+            t = min(7.0, livre / 0.254 * 0.9)
+            t = min(t, t * altura_bloco / max(1, stringWidth(texto, fonte, t)))
+            if t < 3.0:
+                continue
+            x = (MARGEM_IMPRESSORA_MM + livre / 2) * mm
+            c.saveState()
+            c.translate(x, (y_ini + y_fim) / 2)
+            c.rotate(90)
+            c.setFont(fonte, t)
+            c.drawCentredString(0, -t * 0.36, texto)
+            c.restoreState()
+        elif k < len(folha["blocos"]) - 1:
+            # sem margem: no espaço entre as fileiras, logo acima da linha tracejada (pedido de cima)
+            prox = fils[b["fileira_ate"]][0]
+            y_b = gab.para_pdf(g, prox["x"], prox["y"])[1]
+            y_linha = (y_fim + y_b) / 2
+            vao = abs(y_fim - y_b) / mm - h                                    # mm entre um adesivo e outro
+            t = max(3.0, min(5.0, (vao / 2 - 0.15) / 0.254))
+            c.setFont(fonte, t)
+            c.drawCentredString((min(xs) + max(xs)) / 2 * mm, y_linha + 0.25 * mm, "Pedido acima: " + texto)
+    c.restoreState()
+
+
 def _gerar_pdf_grupo(lote, grp, destino):
     from pypdf import PdfReader, PdfWriter, Transformation
     g = gab.carregar(grp["gabarito_id"])
@@ -165,6 +216,7 @@ def _gerar_pdf_grupo(lote, grp, destino):
             pos = [p for i in range(b["fileira_de"] - 1, b["fileira_ate"]) for p in fils[i]]
             pdfgen.desenhar_bloco(c, g, pos, it, cam, cache[cam], pdfgen.ajuste_padrao(it))
         _separadores(c, g, fils, folha)
+        _etiquetas(c, g, fils, folha)
         pdfgen.desenhar_legenda(c, g, _legenda(folha, n, total, g))
         c.showPage()
     c.save()
