@@ -159,8 +159,8 @@ def desenhar_adesivo(c, g, cx, cy, caminho_img, info, ajuste):
     return geo
 
 
-def desenhar_legenda(c, g, texto):
-    lg = g.get("legenda")
+def desenhar_legenda(c, g, texto, lg=None):
+    lg = lg or g.get("legenda")
     if not lg:
         return
     x, y = gab.para_pdf(g, lg["x"], lg["y"])
@@ -213,7 +213,10 @@ def gerar_pdf_item(item, plano, gabs_por_id, destino, apenas_paginas=None, repos
         W, H = g["pagina"]["largura_mm"] * mm, g["pagina"]["altura_mm"] * mm
         c.setPageSize((W, H))
         geo = desenhar_bloco(c, g, g["posicoes"], item, caminho_img, info, ajuste)
-        desenhar_legenda(c, g, texto_legenda(item, g, i + 1, total, reposicao=reposicao))
+        txt = texto_legenda(item, g, i + 1, total, reposicao=reposicao)
+        desenhar_legenda(c, g, txt)
+        if g.get("legenda_topo"):                         # molde com mini legenda também em cima: o mesmo texto
+            desenhar_legenda(c, g, txt, g["legenda_topo"])
         c.showPage()
     c.save()
 

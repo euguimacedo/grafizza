@@ -140,14 +140,17 @@ def normalizar(g: dict) -> dict:
     for i, p in enumerate(g.get("posicoes") or [], start=1):
         pos.append({"n": int(p.get("n") or i), "x": float(p["x"]), "y": float(p["y"])})
     g["posicoes"] = pos
-    if g.get("legenda"):
-        lg = g["legenda"]
-        g["legenda"] = {
-            "x": float(lg.get("x", 0)), "y": float(lg.get("y", 0)),
-            "largura": float(lg.get("largura", 100)), "altura": float(lg.get("altura", 5)),
-            "fonte_pt": float(lg.get("fonte_pt", 7)), "rotacao": int(lg.get("rotacao", 0)) % 360,
-            "destacavel": bool(lg.get("destacavel", False)),
-        }
+    for chave in ("legenda", "legenda_topo"):
+        if g.get(chave):
+            lg = g[chave]
+            g[chave] = {
+                "x": float(lg.get("x", 0)), "y": float(lg.get("y", 0)),
+                "largura": float(lg.get("largura", 100)), "altura": float(lg.get("altura", 5)),
+                "fonte_pt": float(lg.get("fonte_pt", 7)), "rotacao": int(lg.get("rotacao", 0)) % 360,
+                "destacavel": bool(lg.get("destacavel", False)),
+            }
+        else:
+            g[chave] = None
     return g
 
 
@@ -292,18 +295,20 @@ def validar(g: dict) -> dict:
                     erros.append(f"Sangria da posição {n1} invade o corte da {n2}.")
                 elif dx < cw + 2 * s - 1e-6 and dy < ch + 2 * s - 1e-6:
                     avisos.append(f"Sangrias das posições {n1} e {n2} se tocam (corredor < {2 * s:g} mm).")
-    lg = g.get("legenda")
-    if not lg:
+    if not g.get("legenda"):
         avisos.append("Sem área de legenda cadastrada: a legenda não será impressa.")
-    else:
+    for chave, qual in (("legenda", "Área da legenda"), ("legenda_topo", "Área da legenda de cima")):
+        lg = g.get(chave)
+        if not lg:
+            continue
         lw, lh = (lg["altura"], lg["largura"]) if lg["rotacao"] in (90, 270) else (lg["largura"], lg["altura"])
         lb = _caixa(lg["x"], lg["y"], lw, lh)
         if lb[0] < 0 or lb[1] < 0 or lb[2] > W or lb[3] > H:
-            erros.append("Área da legenda sai da página.")
+            erros.append(f"{qual} sai da página.")
         for n, x, y in cent:
             b = _caixa(x, y, cw + 2 * s, ch + 2 * s)
             if lb[0] < b[2] and lb[2] > b[0] and lb[1] < b[3] and lb[3] > b[1]:
-                erros.append(f"Área da legenda invade o adesivo da posição {n}.")
+                erros.append(f"{qual} invade o adesivo da posição {n}.")
                 break
     conf = g.get("plt_conferencia")
     if g.get("status") != "demonstracao":
@@ -388,8 +393,9 @@ def pdf_conferencia(g: dict, destino) -> Path:
         c.setFillColorRGB(1, 0, 0)
         c.setFont("Helvetica", 6)
         c.drawCentredString(x, y - 5 * mm, f"{p['n']}  ({p['x']:g}; {p['y']:g})")
-    lg = g.get("legenda")
-    if lg:
+    for lg in (g.get("legenda"), g.get("legenda_topo")):
+        if not lg:
+            continue
         x, y = para_pdf(g, lg["x"], lg["y"])
         c.saveState()
         c.translate(x, y)

@@ -216,12 +216,14 @@ def conferir(texto_plt: str, molde: dict, nome_arquivo: str = "") -> dict:
     tam = sum((a["w"] + a["h"]) / 2 for a in adesivos) / len(adesivos)
     itens.append((abs(tam - cw) <= 0.5, f"Tamanho do corte: {tam:.1f} mm (molde: {cw:g} mm)".replace(".", ",")))
 
-    lg = molde.get("legenda") or {}
+    legs = [(nome, l) for nome, l in (("", molde.get("legenda")), (" de cima", molde.get("legenda_topo")))
+            if l and l.get("destacavel")]
     extras = []
-    cands_leg = []
-    if lg.get("destacavel"):
+    cands_por_leg = []
+    for _, lg in legs:
         longo, curto = max(lg["largura"], lg["altura"]), min(lg["largura"], lg["altura"])
         cands_leg = [x for x in fs if abs(max(x["w"], x["h"]) - longo) <= 1.0 and abs(min(x["w"], x["h"]) - curto) <= 1.0]
+        cands_por_leg.append(cands_leg)
         if cands_leg:
             extras.append(((lg["x"], lg["y"]), [(c["cx"], c["cy"]) for c in cands_leg]))
     erro, orient, f, media_plt = _melhor_encaixe([(p["x"], p["y"]) for p in molde["posicoes"]],
@@ -232,8 +234,7 @@ def conferir(texto_plt: str, molde: dict, nome_arquivo: str = "") -> dict:
                       if erro <= TOL_POSICAO_MM else
                       f"Posições NÃO conferem: diferença de até {erro:.1f} mm. O espaçamento do PLT é diferente do molde.".replace(".", ",")))
 
-    if lg.get("destacavel"):
-        cands = cands_leg
+    for (nome, lg), cands in zip(legs, cands_por_leg):
         ok_leg = False
         if cands and f is not None:
             mx = sum(p["x"] for p in molde["posicoes"]) / n_molde
@@ -243,8 +244,8 @@ def conferir(texto_plt: str, molde: dict, nome_arquivo: str = "") -> dict:
                 tx, ty = f(c["cx"] - media_plt[0], c["cy"] - media_plt[1])
                 if math.hypot(tx - alvo[0], ty - alvo[1]) <= 1.0:
                     ok_leg = True
-        itens.append((ok_leg, "Contorno da mini legenda: confere" if ok_leg else
-                      "Contorno da mini legenda: não encontrado no lugar esperado"))
+        itens.append((ok_leg, f"Contorno da mini legenda{nome}: confere" if ok_leg else
+                      f"Contorno da mini legenda{nome}: não encontrado no lugar esperado"))
 
     plt_nome = (molde.get("plt") or "").strip().lower()
     if nome_arquivo and plt_nome and nome_arquivo.strip().lower() != plt_nome:

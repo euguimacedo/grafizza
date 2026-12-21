@@ -20,6 +20,9 @@ from reportlab.pdfgen import canvas as rl_canvas
 from . import artes, config, gabaritos as gab, paginacao, pdfgen, registro, store
 
 
+MAX_PEDIDOS_POR_FOLHA = 2       # um em cima (legenda de cima) e um embaixo (legenda de baixo)
+
+
 def fileiras(g) -> list:
     """Posições do molde agrupadas em fileiras, de cima para baixo (cada fileira da esquerda para a direita)."""
     pos = list(g.get("posicoes") or [])
@@ -85,7 +88,7 @@ def planejar(lote) -> dict:
         # empacota as sobras: maior primeiro, cada pedido inteiro dentro de uma folha (first-fit)
         compart = []
         for it, resto, nfil in sorted(restos, key=lambda r: (-r[2], r[0]["pedido"])):
-            alvo = next((f for f in compart if f["livres"] >= nfil), None)
+            alvo = next((f for f in compart if f["livres"] >= nfil and len(f["blocos"]) < MAX_PEDIDOS_POR_FOLHA), None)
             if alvo is None:
                 alvo = {"livres": R, "blocos": []}
                 compart.append(alvo)
@@ -120,7 +123,7 @@ def _bloco(it, de, ate, adesivos, pedidas):
             "brinde": max(0, adesivos - (pedidas if pedidas is not None else adesivos))}
 
 
-def _legenda(folha, n, total, g, reposicao=False, itens=None) -> str:
+def _legenda(folha, n, total, g, reposicao=False, itens=None, fileiras_no_texto=False) -> str:
     """Mini legenda no MESMO padrão do modo normal (">ID Ped.: pedido_4x4cm_Red._100un._F01/03<").
 
     Folha de um pedido só: igual ao normal (usa o modelo de legenda do Catálogo).
@@ -134,7 +137,7 @@ def _legenda(folha, n, total, g, reposicao=False, itens=None) -> str:
         it["unidades"] = b.get("unidades_pedido") or it.get("unidades")
         return it
 
-    if len(folha["blocos"]) == 1:
+    if len(folha["blocos"]) == 1 and not fileiras_no_texto:
         return pdfgen.texto_legenda(item_de(folha["blocos"][0]), g, n, total, reposicao=reposicao)
     tam = f"{pdfgen.fmt_mm(g['corte_mm']['largura'] / 10)}x{pdfgen.fmt_mm(g['corte_mm']['altura'] / 10)}cm"
     abrev = {"redondo": "Red.", "quadrado": "Quad."}.get(g.get("formato"), str(g.get("formato") or ""))
@@ -279,8 +282,16 @@ def _gerar_pdf_grupo(lote, grp, destino, apenas=None, reposicao=False):
         # camada de cima: textos e linha tracejada, sempre visíveis
         topo.setPageSize((W, H))
         _separadores(topo, g, fils, folha)
-        _etiquetas(topo, g, fils, folha)
-        pdfgen.desenhar_legenda(topo, g, _legenda(folha, n, total, g, reposicao, itens))
+        if g.get("legenda_topo"):
+            # cada pedido na sua mini legenda: o de cima na legenda de cima, o de baixo na de baixo
+            cima, baixo = folha["blocos"][0], folha["blocos"][-1]
+            pdfgen.desenhar_legenda(topo, g, _legenda({**folha, "blocos": [cima]}, n, total, g, reposicao, itens,
+                                                      fileiras_no_texto=len(folha["blocos"]) > 1), g["legenda_topo"])
+            pdfgen.desenhar_legenda(topo, g, _legenda({**folha, "blocos": [baixo]}, n, total, g, reposicao, itens,
+                                                      fileiras_no_texto=len(folha["blocos"]) > 1))
+        else:
+            _etiquetas(topo, g, fils, folha)
+            pdfgen.desenhar_legenda(topo, g, _legenda(folha, n, total, g, reposicao, itens))
         topo.showPage()
     c.save()
     topo.save()

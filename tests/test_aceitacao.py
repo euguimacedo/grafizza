@@ -460,8 +460,8 @@ def _pdf_corel(destino, formato="redondo", tam=30, cols=9, linhas=12, passo=34, 
             c.roundRect(bx0 * MM, (450 - by1) * MM, (bx1 - bx0) * MM, (by1 - by0) * MM, raio * MM, stroke=1, fill=0)
         else:
             c.rect(bx0 * MM, (450 - by1) * MM, (bx1 - bx0) * MM, (by1 - by0) * MM, stroke=1, fill=0)
-    if legenda:                                                   # contorno de corte da mini legenda (x, y, larg, alt)
-        lx, ly, lw, lh = legenda
+    for leg in (legenda if legenda and isinstance(legenda[0], (tuple, list)) else [legenda] if legenda else []):
+        lx, ly, lw, lh = leg                                      # contorno de corte da mini legenda (x, y, larg, alt)
         if raio:
             c.roundRect((lx - lw / 2) * MM, (450 - ly - lh / 2) * MM, lw * MM, lh * MM, raio * MM, stroke=1, fill=0)
         else:
@@ -524,8 +524,8 @@ def _plt(centros, tam=30, formato="redondo", legenda=None, unid=40, transf=lambd
             pts = [(cx - h, cy - h), (cx + h, cy - h), (cx + h, cy + h), (cx - h, cy + h), (cx - h, cy - h)]
         cmds.append("PU" + pt(*pts[0]))
         cmds.append("PD" + ",".join(pt(*q) for q in pts[1:]))
-    if legenda:
-        lx, ly, lw, lh = legenda
+    for leg in (legenda if legenda and isinstance(legenda[0], (tuple, list)) else [legenda] if legenda else []):
+        lx, ly, lw, lh = leg
         q = [(lx - lw / 2, ly - lh / 2), (lx + lw / 2, ly - lh / 2), (lx + lw / 2, ly + lh / 2), (lx - lw / 2, ly + lh / 2), (lx - lw / 2, ly - lh / 2)]
         cmds.append("PU" + pt(*q[0]))
         cmds.append("PD" + ",".join(pt(*v) for v in q[1:]))
@@ -798,3 +798,29 @@ def test_concluir_e_reabrir_lote(dados):
     L.concluir(lote["id"], False)
     assert next(x for x in L.listar() if x["id"] == lote["id"])["concluido_em"] is None
     assert [e["tipo"] for e in registro.eventos()][-2:] == ["lote_concluido", "lote_reaberto"]
+
+
+def test_duas_mini_legendas_em_cima_e_embaixo(dados):
+    """Molde com a mini legenda também em cima: o Grafizza acha as duas, tira as duas do PDF-base,
+    confere as duas no PLT e, no modo normal, imprime o mesmo texto nas duas."""
+    from grafizza import gabaritos, plt, referencia
+    ref = dados / "corel_2leg.pdf"
+    legs = [(160, 438, 110, 5), (160, 12, 110, 5)]
+    centros = _pdf_corel(ref, "redondo", y0=40, linhas=11, legenda=legs)
+    r = referencia.ler(ref)
+    assert r["legenda"]["y"] == 438.0 and r["legenda_topo"]["y"] == 12.0 and r["legenda_topo"]["destacavel"]
+    base = dados / "base_2leg.pdf"
+    referencia.gerar_base(ref, base)
+    import pypdfium2 as pdfium
+    d = pdfium.PdfDocument(str(base))
+    assert len(list(d[0].get_objects())) == 4                     # só as 4 marcas: as duas legendas saíram
+    d.close()
+    g = gabaritos.salvar({"nome": "2leg", "pagina": r["pagina"], "origem": "superior_esquerdo", "formato": "redondo",
+                          "corte_mm": {"largura": 30}, "posicoes": r["posicoes"], "legenda": r["legenda"],
+                          "legenda_topo": r["legenda_topo"], "plt": "X.PLT"}, base_pdf_origem=base)
+    assert gabaritos.validar(g)["erros"] == []
+    certo = plt.conferir(_plt(centros, legenda=legs), g, "X.PLT")
+    assert certo["ok"], certo["itens"]
+    assert any("mini legenda de cima: confere" in t for _, t in certo["itens"])
+    sem_cima = plt.conferir(_plt(centros, legenda=legs[:1]), g, "X.PLT")
+    assert not sem_cima["ok"] and any("de cima: não encontrado" in t for _, t in sem_cima["itens"])

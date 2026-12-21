@@ -132,14 +132,13 @@ def ler(caminho, sangria_mm=1.0) -> dict:
 
     ids_contorno = {id(o["obj"]) for o in membros}
     outros = [o for o in objs if id(o["obj"]) not in ids_contorno]
-    contorno_leg = _contorno_legenda(outros, posicoes, tamanho, sangria_mm)
+    contorno_leg, contorno_topo = _contornos_legenda(outros, posicoes, tamanho, sangria_mm)
+    legenda_topo = None
     if contorno_leg:
-        o = contorno_leg
-        vertical = o["h"] > o["w"]
-        legenda = {"x": round(o["cx"], 2), "y": round(o["cy"], 2),
-                   "largura": round(o["h"] if vertical else o["w"], 2), "altura": round(o["w"] if vertical else o["h"], 2),
-                   "fonte_pt": 7, "rotacao": 90 if vertical else 0, "destacavel": True}
-        outros = [x for x in outros if x is not o]
+        legenda = _legenda_do_contorno(contorno_leg)
+        if contorno_topo is not None:            # segunda mini legenda (em cima): identifica o pedido de cima
+            legenda_topo = _legenda_do_contorno(contorno_topo)
+        outros = [x for x in outros if x is not contorno_leg and x is not contorno_topo]
     else:
         legenda = _sugerir_legenda(W, H, posicoes, tamanho, sangria_mm, outros)
     dentro_de_grupo = any(o["nivel"] > 0 for o in membros)
@@ -156,10 +155,32 @@ def ler(caminho, sangria_mm=1.0) -> dict:
         "pagina": {"largura_mm": round(W, 2), "altura_mm": round(H, 2)},
         "rotacao": rot,
         "formato": formato, "tamanho_mm": tamanho, "posicoes": posicoes,
-        "legenda": legenda, "legenda_do_corel": bool(contorno_leg), "outros_objetos": len(outros),
+        "legenda": legenda, "legenda_do_corel": bool(contorno_leg), "legenda_topo": legenda_topo,
+        "outros_objetos": len(outros),
         "cor_corte": cor_corte, "borda_descarte": borda,
         "contornos_em_grupo": dentro_de_grupo,
     }
+
+
+def _legenda_do_contorno(o) -> dict:
+    vertical = o["h"] > o["w"]
+    return {"x": round(o["cx"], 2), "y": round(o["cy"], 2),
+            "largura": round(o["h"] if vertical else o["w"], 2), "altura": round(o["w"] if vertical else o["h"], 2),
+            "fonte_pt": 7, "rotacao": 90 if vertical else 0, "destacavel": True}
+
+
+def _contornos_legenda(outros, posicoes, tamanho, sangria):
+    """A mini legenda de baixo e, se houver, a de cima (mesmo tamanho, do outro lado da folha).
+    Uma só: é a "legenda", esteja onde estiver (como sempre foi)."""
+    principal = _contorno_legenda(outros, posicoes, tamanho, sangria)
+    if principal is None:
+        return None, None
+    resto = [o for o in outros if o is not principal]
+    outra = _contorno_legenda(resto, posicoes, tamanho, sangria)
+    if outra is None or abs(outra["w"] - principal["w"]) > 2 or abs(outra["h"] - principal["h"]) > 2:
+        return principal, None
+    baixo, cima = sorted((principal, outra), key=lambda o: -o["cy"])      # y cresce para baixo
+    return baixo, cima
 
 
 def _contorno_legenda(outros, posicoes, tamanho, sangria):
@@ -211,6 +232,7 @@ def gerar_base(caminho_ref, destino) -> dict:
         removidos = 0
         alvo = info["tamanho_mm"]
         lg = info["legenda"] if info.get("legenda_do_corel") else None
+        lg2 = info.get("legenda_topo")
         cor_corte = tuple(info["cor_corte"]) if info.get("cor_corte") else None
         outros_cortes = 0
         for o in _objetos(pg, H):
@@ -220,7 +242,8 @@ def gerar_base(caminho_ref, destino) -> dict:
             if forma_ok and abs(o["w"] - alvo) <= 0.6 and abs(o["h"] - alvo) <= 0.6:
                 pg.remove_obj(o["obj"])
                 removidos += 1
-            elif lg and abs(o["cx"] - lg["x"]) < 0.3 and abs(o["cy"] - lg["y"]) < 0.3 and not o["preenchido"]:
+            elif any(l and abs(o["cx"] - l["x"]) < 0.3 and abs(o["cy"] - l["y"]) < 0.3 for l in (lg, lg2)) \
+                    and not o["preenchido"]:
                 pg.remove_obj(o["obj"])                    # contorno da legenda (é corte, não impressão)
             elif cor_corte and o["cor"] == cor_corte and not o["preenchido"]:
                 pg.remove_obj(o["obj"])                    # qualquer outro corte (ex.: borda de descarte)

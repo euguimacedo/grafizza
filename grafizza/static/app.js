@@ -1447,6 +1447,7 @@ function formGab(g) {
   const lg = n.legenda || { x: "", y: "", largura: "", altura: "", fonte_pt: 7, rotacao: 0, destacavel: false };
   const sel = (id, ops, v) => `<select id="${id}">${ops.map(([a, b]) => `<option value="${a}" ${String(v) === String(a) ? "selected" : ""}>${b}</option>`).join("")}</select>`;
   $("#titulo-form-gab").textContent = g ? `Molde: ${g.nome}` : "Novo molde";
+  S.legTopo = undefined;      // só muda quando um PDF do Corel novo é lido
   setTimeout(() => { const f = $("#form-gab"); if (g && f && !$(".gab-historico", f)) f.insertAdjacentHTML("afterbegin", historicoMolde(g)); }, 0);
   S.baseToken = null;
   $("#form-gab").innerHTML = `
@@ -1516,7 +1517,7 @@ function formGab(g) {
     const r = await tenta(() => api("/api/gabaritos/ler-referencia", { method: "POST", body: fd }));
     if (!r) { $("#g-ref-res").innerHTML = ""; return; }
     aviso(`✓ PDF do molde lido: ${r.posicoes.length} adesivos ${r.formato}s de ${String(r.tamanho_mm).replace(".", ",")} mm.`, false, 6000);
-    S.baseToken = r.token; S.baseNome = arq.name;
+    S.baseToken = r.token; S.baseNome = arq.name; S.legTopo = r.legenda_topo || null;
     $("#g-pw").value = r.pagina.largura_mm; $("#g-ph").value = r.pagina.altura_mm; $("#g-origem").value = "superior_esquerdo";
     $("#g-formato").value = r.formato; $("#g-cw").value = r.tamanho_mm; $("#g-ch").value = r.tamanho_mm;
     $("#g-pos").value = r.posicoes.map((p) => `${p.n};${p.x};${p.y}`).join("\n"); $("#g-npos").textContent = r.posicoes.length;
@@ -1529,6 +1530,7 @@ function formGab(g) {
       ${r.contornos_removidos >= r.posicoes.length ? ok("PDF-base gerado sem os contornos (só marcas)") : av("Não consegui tirar os contornos do PDF (estão agrupados). Desagrupe no Corel ou envie o PDF-base separado abaixo.")}
       ${r.legenda_do_corel ? ok("Contorno da mini legenda encontrado: o texto vai entrar inteiro dentro dele (legenda destacável)")
         : r.legenda ? ok("Faixa da legenda sugerida junto da borda (sem contorno de corte)") : av("Não achei espaço livre para a legenda: preencha a faixa abaixo.")}
+      ${r.legenda_topo ? ok("Mini legenda de cima também encontrada: na folha compartilhada ela identifica o pedido de cima") : ""}
       ${r.borda_descarte ? ok("Borda de descarte encontrada (é só corte, não vai ser impressa)") : ""}
       ${r.rotacao ? av(`O PDF veio com a página girada (${r.rotacao}°). Confira a orientação.`) : ""}
     </ul><p><b>Falta só:</b> escrever o <b>nome exato do arquivo de corte (PLT)</b>, clicar em <b>Salvar e validar</b> e depois conferir o PLT logo abaixo.</p>`;
@@ -1579,6 +1581,7 @@ async function salvarGab(g) {
     pagina: { largura_mm: num("#g-pw"), altura_mm: num("#g-ph") }, origem: $("#g-origem").value, camada_base: $("#g-camada").value,
     formato: $("#g-formato").value, corte_mm: { largura: num("#g-cw"), altura: num("#g-ch") }, sangria_mm: num("#g-s"),
     legenda: num("#g-lx") == null ? null : { x: num("#g-lx"), y: num("#g-ly"), largura: num("#g-lw"), altura: num("#g-lh"), fonte_pt: num("#g-lf"), rotacao: +$("#g-lr").value, destacavel: $("#g-ld").checked },
+    legenda_topo: S.legTopo !== undefined ? S.legTopo : (g ? g.legenda_topo || null : null),
     posicoes_texto: $("#g-pos").value, observacoes: $("#g-obs").value, criado: g ? g.criado : undefined, validado_em: g ? g.validado_em : undefined,
   };
   if (g && g.base_pdf) dados.base_pdf = g.base_pdf;

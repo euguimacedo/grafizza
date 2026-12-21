@@ -10,7 +10,7 @@ import datetime as _dt
 
 from . import config, store
 
-PADRAO_VERSAO = 8
+PADRAO_VERSAO = 9
 
 PADRAO = [
     {"titulo": "Equipamentos", "itens": [
@@ -64,6 +64,8 @@ PADRAO = [
         ["Retângulo da mini legenda: tamanho", "110,0 × 5,0 mm", ""],
         ["Retângulo da mini legenda: posição (barra de propriedades)", "X: −0,02 mm · Y: −215,0 mm", "Dentro da área imprimível da Konica, embaixo dos adesivos"],
         ["Retângulo da mini legenda: cantos", "Arredondados, 1,0 mm nos 4 cantos", ""],
+        ["Retângulo da mini legenda de CIMA: posição", "X: −0,02 mm · Y: +215,0 mm (mesmo tamanho e cantos)",
+         "Espelho do de baixo. Na folha compartilhada identifica o pedido de cima; no normal repete a legenda"],
         ["Borda de descarte", "Sem borda", "Com a borda a matriz do couché rasgava perto das bordas"],
         ["Exportar PDF para o Grafizza", "Tamanho real, com marcas e contornos, sem reduzir imagens", "Subir em Grafizza → Moldes → Escolher o PDF do Corel"],
     ]},

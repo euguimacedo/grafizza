@@ -102,3 +102,39 @@ def test_mini_legenda_cabe_no_contorno_mesmo_com_muitos_pedidos():
     assert dois.startswith(">ID Ped.: ") and "_4x4cm_Red._100un._Fil.1-1 | " in dois and dois.endswith("_F03/03<")
     for n in range(2, 8):
         assert C.cabe_na_legenda(g, C._legenda(folha(n), 3, 3, g)), n
+
+
+def test_com_legenda_de_cima_cada_pedido_tem_a_sua(dados):
+    from grafizza import compartilhada as C
+    from grafizza import gabaritos as G
+    from grafizza import lote as L
+    demo = G.carregar(G.ID_DEMO)
+    lg = demo["legenda"]
+    G.salvar({**demo, "legenda_topo": {**lg, "y": 3.5}})
+    its = []
+    for n in ("PEDA", "PEDB"):
+        it = item(n, sku="ADV40Q100", kits=1)
+        confirmar_arte(it, fazer_imagem(dados / "artes" / f"{n}.png"))
+        its.append(it)
+    r = C.gerar(L.criar(its)["id"])
+    pdf = PdfReader(str(next(Path(r["pasta"]).rglob("COMPARTILHADA_*.pdf"))))
+    txt = pdf.pages[2].extract_text()
+    assert "PEDA_4x4cm_Quad._100un._Fil.1-5_F03/03" in txt and "PEDB_4x4cm_Quad._100un._Fil.6-10_F03/03" in txt
+    assert "|" not in txt                                         # uma legenda para cada pedido, sem juntar
+    assert "ID Ped.: PEDA" in txt and txt.count("ID Ped.:") == 2   # sem as identificações da lateral
+
+
+def test_no_maximo_dois_pedidos_por_folha(dados):
+    from grafizza import compartilhada as C
+    from grafizza import lote as L
+    its = []
+    for n in ("P1", "P2", "P3"):                     # 3 sobras de 2 fileiras cabiam juntas, mas o limite é 2
+        it = item(n, sku="ADV40Q", kits=1)
+        it["unidades"] = 14
+        confirmar_arte(it, fazer_imagem(dados / "artes" / f"{n}.png"))
+        its.append(it)
+    lote = L.criar(its)
+    for it in lote["itens"]:
+        it["unidades"] = 14
+    p = C.planejar(lote)
+    assert max(len(f["blocos"]) for g in p["grupos"] for f in g["folhas"]) <= 2
