@@ -662,7 +662,21 @@ function renderConferir() {
 $("#lote-completar").addEventListener("change", async (e) => { const l = await tenta(() => api(`/api/lotes/${S.lote.id}`, { method: "PATCH", json: { completar_folha: e.target.checked } })); if (l) setLote(l); });
 
 /* ------------------------------------------------------------------ 4. imprimir */
+/* Concluir o lote na tela de imprimir: sai da lista, o topo fica limpo e volta para começar um lote novo */
+$("#btn-concluir-lote").addEventListener("click", async () => {
+  const l = S.lote; if (!l) return;
+  const gerou = (l.geracoes || []).length;
+  if (!(await confirmar("Concluir este lote?", `<b>${esc(l.nome)}</b><br>${gerou ? "Os PDFs continuam guardados na pasta." : "⚠ Este lote ainda não teve PDFs gerados."}<br>Ele sai da lista e fica em <b>Concluídos</b> (dá para reabrir).`, "✓ Concluir", false))) return;
+  const ls = await tenta(() => api(`/api/lotes/${l.id}/concluir`, { method: "POST", json: { concluido: true } }));
+  if (!ls) return;
+  LOTES.lista = ls; setLote(null); abrirAba("importar");
+  avisoDesfazer(`✓ Lote "${l.nome}" concluído.`, async () => {
+    const r = await tenta(() => api(`/api/lotes/${l.id}/concluir`, { method: "POST", json: { concluido: false } }));
+    if (r) { LOTES.lista = r; renderLotes(); setLote(await api(`/api/lotes/${l.id}`)); abrirAba("gerar"); }
+  });
+});
 function renderGerar() {
+  $("#btn-concluir-lote").hidden = !S.lote;
   const el = $("#resumo-gerar"); if (!S.lote) { el.innerHTML = ""; $("#historico").innerHTML = ""; return; }
   const prontos = S.lote.itens.filter((i) => i.pronto), pend = S.lote.itens.filter((i) => !i.pronto);
   const folhas = prontos.reduce((t, i) => t + (i.plano ? i.plano.n_folhas : 0), 0);
