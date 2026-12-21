@@ -675,6 +675,16 @@ $("#btn-concluir-lote").addEventListener("click", async () => {
     if (r) { LOTES.lista = r; renderLotes(); setLote(await api(`/api/lotes/${l.id}`)); abrirAba("gerar"); }
   });
 });
+/* Modo normal: também abre e fecha, como a folha compartilhada (começa aberto; o Grafizza lembra) */
+const NORMAL = { aberto: localStorage.getItem("grafizza_normal_aberto") !== "nao" };
+function aplicarNormal() {
+  $("#normal-area").hidden = !NORMAL.aberto;
+  $("#btn-normal").textContent = NORMAL.aberto ? "Fechar" : "🖨 Abrir modo normal";
+}
+$("#btn-normal").addEventListener("click", () => {
+  NORMAL.aberto = !NORMAL.aberto; localStorage.setItem("grafizza_normal_aberto", NORMAL.aberto ? "sim" : "nao"); aplicarNormal();
+});
+aplicarNormal();
 /* ------------------------------------------------------------------ folha compartilhada (modo separado) */
 const COMP = { aberto: false, plano: null };
 const CORES_COMP = ["#00d1c1", "#ff9f43", "#7c6cff", "#ff5c8a", "#3fb950", "#f2c94c", "#4aa3ff", "#c06cff"];
@@ -769,6 +779,7 @@ async function gerarComp() {
 function renderGerar() {
   $("#btn-concluir-lote").hidden = !S.lote;
   $("#comp-caixa").hidden = !S.lote;
+  $("#normal-caixa").hidden = !S.lote;
   if (COMP.aberto) renderComp();
   const el = $("#resumo-gerar"); if (!S.lote) { el.innerHTML = ""; $("#historico").innerHTML = ""; return; }
   const prontos = S.lote.itens.filter((i) => i.pronto), pend = S.lote.itens.filter((i) => !i.pronto);

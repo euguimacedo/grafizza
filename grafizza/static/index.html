@@ -128,9 +128,16 @@
 <section id="aba-gerar" class="aba">
   <div class="titulo-etapa"><div><h1>Gerar arquivos para imprimir</h1><p>Os PDFs saem prontos para a Konica, um por pedido, junto com a lista de corte.</p></div>
     <button class="concluir" id="btn-concluir-lote" hidden title="Já imprimiu e cortou tudo: o lote sai da lista (fica guardado em Concluídos)">✓ Concluir lote</button></div>
-  <div id="resumo-gerar"></div>
-  <div id="progresso" hidden><div class="barra"><div></div></div><span></span></div>
-  <div id="resultado-gerar"></div>
+  <div class="cartao modo-caixa" id="normal-caixa">
+    <div class="comp-cab"><div><h3>🖨 Modo normal <span class="tag ok">validado</span></h3>
+      <p class="dica">Um PDF por pedido, cada pedido nas suas próprias folhas. É o jeito que já está validado.</p></div>
+      <button id="btn-normal" class="comp-botao">Fechar</button></div>
+    <div id="normal-area">
+      <div id="resumo-gerar"></div>
+      <div id="progresso" hidden><div class="barra"><div></div></div><span></span></div>
+      <div id="resultado-gerar"></div>
+    </div>
+  </div>
   <div class="cartao comp-caixa" id="comp-caixa" hidden>
     <div class="comp-cab"><div><h3>🧩 Folha compartilhada <span class="tag pend">modo em teste</span></h3>
       <p class="dica">Separado da geração normal: pedidos do mesmo molde dividem a folha por fileiras inteiras. Nada do que já foi validado muda.</p></div>

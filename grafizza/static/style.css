@@ -517,3 +517,8 @@ body.escuro #btn-assistente { background: var(--turq); color: #16181c; border-co
 .comp-ultima { margin-top: 12px; border-top: 1px solid var(--linha); padding-top: 10px; font-size: 14px; }
 
 .comp-ades { display: block; margin-top: 6px; font-size: 13px; font-weight: 700; color: var(--texto); opacity: .85; }
+
+/* modo normal em quadro que abre e fecha */
+.modo-caixa { border: 2px solid var(--turq-borda, #7ee8dd); }
+#normal-area { margin-top: 14px; } #normal-area[hidden] { display: none; }
+#normal-area > #resumo-gerar > .cartao { box-shadow: none; }
