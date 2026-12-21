@@ -70,3 +70,22 @@ def test_reimprimir_folha_da_compartilhada(dados):
     assert len(pdf.pages) == 1 and rep["folhas"] == [3] and rep["total"] == 3
     assert "F03/03-R" in pdf.pages[0].extract_text()
     assert rep["pedido"] == "PEDA + PEDB"
+
+
+def test_apagar_geracao_compartilhada_com_senha(dados):
+    import pytest
+    from grafizza import compartilhada as C
+    from grafizza import lote as L
+    from grafizza import registro
+    it = item("PEDA", sku="ADV40Q100", kits=1)
+    confirmar_arte(it, fazer_imagem(dados / "artes" / "A.png"))
+    lote = L.criar([it])
+    r = C.gerar(lote["id"])
+    L.definir_senha("teste-123")
+    with pytest.raises(PermissionError):
+        L.apagar_geracao(lote["id"], r["pasta"], "errada")
+    assert Path(r["pasta"]).exists()
+    L.apagar_geracao(lote["id"], r["pasta"], "teste-123")
+    assert not Path(r["pasta"]).exists() and not L.carregar(lote["id"])["geracoes"]
+    ev = [e for e in registro.eventos() if e["tipo"] == "geracao_apagada"][-1]
+    assert ev["folhas"] == 2 and ev["pasta"] == r["pasta"]
