@@ -108,7 +108,18 @@ function fraseKits(i) { return i.kits > 1 ? `${i.kits} kits de ${fmt(i.unidades_
 
 /* ------------------------------------------------------------------ navegação */
 const ETAPAS = ["importar", "artes", "conferir", "gerar"];
+/* Molde novo ou alterado: o lote aberto é analisado de novo (folha, PLT, pendências) ao voltar para ele */
+async function recarregarLoteSePreciso() {
+  if (!S.loteDesatualizado || !S.lote) return;
+  S.loteDesatualizado = false;
+  const l = await tenta(() => api(`/api/lotes/${S.lote.id}`));
+  if (l) setLote(l);
+}
 function abrirAba(nome) {
+  if (["artes", "conferir", "gerar"].includes(nome) && S.loteDesatualizado && S.lote) {
+    recarregarLoteSePreciso().then(() => abrirAba(nome));
+    return;
+  }
   $$("nav button").forEach((b) => b.classList.toggle("ativo", b.dataset.aba === nome));
   $$(".aba").forEach((a) => a.classList.toggle("ativa", a.id === "aba-" + nome));
   $("#menu-lista").hidden = true;
@@ -1401,13 +1412,13 @@ function formGab(g) {
     const r = await tenta(() => api(`/api/gabaritos/${g.id}/conferir-plt`, { method: "POST", body: fd }));
     if (!r) return;
     aviso(r.ok ? "✓ O PLT confere com o molde." : r.ok === null ? "⚠ Não consegui ler este PLT (formato diferente). A produção não fica travada." : "⚠ O PLT NÃO confere com o molde. Veja os detalhes.", r.ok === false, 9000);
-    S.gabAtual = g.id; $("#form-gab").innerHTML = ""; await carregarGabaritos();
+    S.loteDesatualizado = true; S.gabAtual = g.id; $("#form-gab").innerHTML = ""; await carregarGabaritos();
     // mostra o resultado da conferência (confere / não confere) bem à vista
     const res = $("#g-plt-res");
     if (res) { res.classList.add("destaque-res"); res.scrollIntoView({ behavior: "smooth", block: "center" }); setTimeout(() => res.classList.remove("destaque-res"), 4000); }
   });
   if (g) {
-    $("#g-del").addEventListener("click", async () => { if (await confirmar("Excluir este molde?", `<b>${esc(g.nome || "")}</b><br>Os lotes já gerados continuam guardados.`, "Excluir")) { await api(`/api/gabaritos/${g.id}`, { method: "DELETE" }); S.gabAtual = null; $("#form-gab").innerHTML = ""; carregarGabaritos(); } });
+    $("#g-del").addEventListener("click", async () => { if (await confirmar("Excluir este molde?", `<b>${esc(g.nome || "")}</b><br>Os lotes já gerados continuam guardados.`, "Excluir")) { await api(`/api/gabaritos/${g.id}`, { method: "DELETE" }); S.loteDesatualizado = true; S.gabAtual = null; $("#form-gab").innerHTML = ""; carregarGabaritos(); } });
     $("#g-dup").addEventListener("click", () => { formGab(null); preencherDe(g); });
   }
 }
@@ -1432,10 +1443,10 @@ async function salvarGab(g) {
   const fd = new FormData(); fd.append("gabarito", JSON.stringify(dados));
   if ($("#g-base").files[0]) fd.append("base_pdf", $("#g-base").files[0]);
   const r = await tenta(() => api("/api/gabaritos", { method: "POST", body: fd }));
-  if (r) { S.gabAtual = r.id; S.baseToken = null; aviso(r.validacao.erros.length ? `⚠ Molde salvo, mas com ${r.validacao.erros.length} problema(s): veja abaixo.` : "✓ Molde salvo e conferido.", !!r.validacao.erros.length, 6000); $("#form-gab").innerHTML = ""; carregarGabaritos(); }
+  if (r) { S.loteDesatualizado = true; S.gabAtual = r.id; S.baseToken = null; aviso(r.validacao.erros.length ? `⚠ Molde salvo, mas com ${r.validacao.erros.length} problema(s): veja abaixo.` : "✓ Molde salvo e conferido.", !!r.validacao.erros.length, 6000); $("#form-gab").innerHTML = ""; carregarGabaritos(); }
 }
 $("#btn-novo-gab").addEventListener("click", () => { S.gabAtual = null; formGab(null); carregarGabaritos(); });
-$("#btn-recriar-demo").addEventListener("click", async () => { await tenta(() => api("/api/gabaritos/demo", { method: "POST" })); carregarGabaritos(); });
+$("#btn-recriar-demo").addEventListener("click", async () => { await tenta(() => api("/api/gabaritos/demo", { method: "POST" })); S.loteDesatualizado = true; carregarGabaritos(); });
 
 /* ------------------------------------------------------------------ encerrar */
 $("#btn-encerrar").addEventListener("click", async () => {
