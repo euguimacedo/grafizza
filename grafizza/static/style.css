@@ -482,3 +482,9 @@ body.escuro #btn-assistente { background: var(--turq); color: #16181c; border-co
 .alerta-planilha { border: 1px solid #f5b54a; background: rgba(245,181,74,.08); border-radius: 12px; padding: 10px 14px; margin: 6px 0; }
 .alerta-planilha .st { margin-top: 0; }
 .dica-exportar { margin: 4px 0 2px; } .dica-exportar li { font-size: 13.5px; margin: 4px 0; color: var(--texto); } .dica-exportar li b { color: var(--tinta); }
+
+/* nome do lote: campo + botão Usar sugestão */
+.nome-lote-linha { display: flex; gap: 8px; align-items: center; } .nome-lote-linha input { flex: 1; min-width: 260px; }
+#nome-lote::placeholder { color: var(--suave); opacity: .7; font-style: italic; }
+.campos label:has(.nome-lote-linha) { grid-column: 1 / -1; max-width: 640px; } .nome-lote-linha { flex-wrap: nowrap; width: 100%; }
+.nome-lote-linha button { white-space: nowrap; flex: none; }

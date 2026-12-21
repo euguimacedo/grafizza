@@ -207,7 +207,7 @@ function renderPrevias() {
       </div>`;
     }).join("")}
     <p class="dica">Tem pedidos de outro canal? <b>Arraste mais uma planilha</b> na área acima: tudo vira um lote só, e pedidos repetidos entram uma vez.</p>
-    <div class="campos" style="margin-top:6px"><label>Nome do lote (opcional) <input type="text" id="nome-lote" placeholder="ex.: Produção 17/12"></label></div>
+    <div class="campos" style="margin-top:6px"><label>Nome do lote <span class="linha nome-lote-linha"><input type="text" id="nome-lote" value="${esc(S.nomeLote || "")}" placeholder="ex.: 21/12 · Shopee · 4×4 Redondo"><button type="button" class="mini" id="btn-usar-sugestao" title="Coloca no campo o nome sugerido">Usar sugestão</button></span></label></div>
     <div class="linha" style="margin-top:14px"><button class="primario grande" id="btn-importar">Importar</button>
       <button class="link" id="btn-cancelar-import">cancelar</button></div>
   </div>`;
@@ -219,7 +219,9 @@ function renderPrevias() {
     $("[data-remover-planilha]", bloco).addEventListener("click", () => { S.previas.splice(i, 1); renderPrevias(); });
     atualizarLeitura(i);
   });
-  $("#btn-cancelar-import").addEventListener("click", () => { S.previas = []; renderPrevias(); });
+  $("#nome-lote").addEventListener("input", (e) => { S.nomeLote = e.target.value; });
+  $("#btn-usar-sugestao").addEventListener("click", () => { const c = $("#nome-lote"); c.value = S.nomeLote = nomeSugerido(); c.focus(); });
+  $("#btn-cancelar-import").addEventListener("click", () => { S.previas = []; S.nomeLote = ""; renderPrevias(); });
   $("#btn-importar").addEventListener("click", async () => {
     const arquivos = S.previas.map((p, i) => p.erro ? null : ({ token: p.token, nome_arquivo: p.nome_arquivo, canal: p.canal || "",
       mapeamento: lerMapeamento(i), linha_cabecalho: +$(`.bloco-previa[data-i="${i}"] .linha-cab`).value })).filter(Boolean);
@@ -227,8 +229,30 @@ function renderPrevias() {
     if (!l) return;
     const rep = (l.repetidos_ignorados || []).length;
     aviso(`✓ Pronto! ${plural(l.itens.length, "pedido importado", "pedidos importados")}${rep ? ` · ${rep} repetido(s) entre as planilhas, importado(s) uma vez só` : ""}.`);
-    S.previas = []; renderPrevias(); setLote(l); abrirAba("artes");
+    S.previas = []; S.nomeLote = ""; renderPrevias(); setLote(l); abrirAba("artes");
   });
+}
+/* Nome do lote sugerido sozinho: "21/12 · Shopee · 4×4 Redondo" (pode trocar; o que for digitado vale) */
+function nomeSugerido() {
+  const curto = { "Mercado Livre": "ML", "TikTok Shop": "TikTok" };
+  const canais = [...new Set(S.previas.filter((p) => !p.erro && p.leitura && p.leitura.total).map((p) => curto[p.canal] || p.canal).filter(Boolean))];
+  const itens = S.previas.flatMap((p) => (p.leitura && p.leitura.itens) || []);
+  const medida = (mm) => String(mm / 10).replace(".", ",");
+  const tams = [...new Set(itens.filter((x) => x.tamanho_mm).map((x) => `${medida(x.tamanho_mm)}×${medida(x.tamanho_mm)}`))];
+  const forms = [...new Set(itens.filter((x) => x.formato).map((x) => x.formato[0].toUpperCase() + x.formato.slice(1)))];
+  const oque = !tams.length ? "" : tams.length === 1 ? `${tams[0]}${forms.length === 1 ? ` ${forms[0]}` : ""}`
+    : tams.length <= 3 ? `${tams.slice(0, -1).join(", ")} e ${tams[tams.length - 1]}` : "vários tamanhos";
+  const d = new Date(), dia = `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
+  let nome = [dia, canais.join(" + "), oque].filter(Boolean).join(" · ");
+  // já existe um lote com esse nome? (ex.: segundo lote do dia) -> (2), (3)...
+  const usados = new Set((LOTES.lista || []).map((l) => l.nome));
+  if (usados.has(nome)) { let k = 2; while (usados.has(`${nome} (${k})`)) k++; nome = `${nome} (${k})`; }
+  return nome;
+}
+/* A sugestão aparece clarinha dentro do campo (vazio); "Usar sugestão" coloca ela no campo */
+function sugerirNomeLote() {
+  const campo = $("#nome-lote"); if (!campo) return;
+  campo.placeholder = nomeSugerido();
 }
 function listarColunas(i) {
   const p = S.previas[i], el = $(`.bloco-previa[data-i="${i}"] .lista-colunas`); if (!p || !el) return;
@@ -291,6 +315,7 @@ async function atualizarLeitura(i) {
   const btn = $("#btn-importar");
   btn.disabled = !prontas || !total;
   btn.textContent = `Importar ${plural(total, "pedido", "pedidos")}${S.previas.length > 1 ? ` de ${S.previas.length} planilhas` : ""}`;
+  sugerirNomeLote();
 }
 /* Próximos passos (lembretes na tela inicial) */
 const PASSOS = { itens: [] };
