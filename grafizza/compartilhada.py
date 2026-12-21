@@ -120,14 +120,31 @@ def _bloco(it, de, ate, adesivos, pedidas):
             "brinde": max(0, adesivos - (pedidas if pedidas is not None else adesivos))}
 
 
-def _legenda(folha, n, total, g, reposicao=False) -> str:
+def _legenda(folha, n, total, g, reposicao=False, itens=None) -> str:
+    """Mini legenda no MESMO padrão do modo normal (">ID Ped.: pedido_4x4cm_Red._100un._F01/03<").
+
+    Folha de um pedido só: igual ao normal (usa o modelo de legenda do Catálogo).
+    Folha compartilhada: cada pedido com as suas fileiras, e a folha no fim:
+    ">ID Ped.: A_4x4cm_Red._100un._Fil.1-5 | B_4x4cm_Red._100un._Fil.6-10_F03/03<" (diminui a letra para caber)."""
+    itens = itens or {}
+
+    def item_de(b):
+        it = dict(itens.get(b["item_id"]) or {})
+        it.setdefault("pedido", b["pedido"])
+        it["unidades"] = b.get("unidades_pedido") or it.get("unidades")
+        return it
+
+    if len(folha["blocos"]) == 1:
+        return pdfgen.texto_legenda(item_de(folha["blocos"][0]), g, n, total, reposicao=reposicao)
     tam = f"{pdfgen.fmt_mm(g['corte_mm']['largura'] / 10)}x{pdfgen.fmt_mm(g['corte_mm']['altura'] / 10)}cm"
-    r = "-R" if reposicao else ""
-    if folha["tipo"] == "inteira":
-        b = folha["blocos"][0]
-        return f">F{n:02d}/{total:02d}{r} {b['pedido']}_{tam}_{b['unidades_pedido']}un.<"
-    partes = [f"Fil.{b['fileira_de']}-{b['fileira_ate']}: {b['pedido']}" for b in folha["blocos"]]
-    return f">F{n:02d}/{total:02d}{r} {tam} · " + " | ".join(partes) + "<"
+    abrev = {"redondo": "Red.", "quadrado": "Quad."}.get(g.get("formato"), str(g.get("formato") or ""))
+    larg = max(2, len(str(total)))
+    partes = [f"{b['pedido']}_{tam}_{abrev}_{pdfgen.fmt_int(b.get('unidades_pedido') or 0)}un._Fil.{b['fileira_de']}-{b['fileira_ate']}"
+              for b in folha["blocos"]]
+    txt = ">ID Ped.: " + " | ".join(partes) + f"_F{n:0{larg}d}/{total:0{larg}d}{'-R' if reposicao else ''}<"
+    if g.get("status") == "demonstracao":
+        txt = "DEMO " + txt
+    return txt
 
 
 def _separadores(c, g, fils, folha):
@@ -224,7 +241,7 @@ def _gerar_pdf_grupo(lote, grp, destino, apenas=None, reposicao=False):
             pdfgen.desenhar_bloco(c, g, pos, it, cam, cache[cam], pdfgen.ajuste_padrao(it))
         _separadores(c, g, fils, folha)
         _etiquetas(c, g, fils, folha)
-        pdfgen.desenhar_legenda(c, g, _legenda(folha, n, total, g, reposicao))
+        pdfgen.desenhar_legenda(c, g, _legenda(folha, n, total, g, reposicao, itens))
         c.showPage()
     c.save()
     over = PdfReader(str(tmp))
