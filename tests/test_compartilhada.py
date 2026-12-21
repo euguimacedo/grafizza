@@ -89,3 +89,16 @@ def test_apagar_geracao_compartilhada_com_senha(dados):
     assert not Path(r["pasta"]).exists() and not L.carregar(lote["id"])["geracoes"]
     ev = [e for e in registro.eventos() if e["tipo"] == "geracao_apagada"][-1]
     assert ev["folhas"] == 2 and ev["pasta"] == r["pasta"]
+
+
+def test_mini_legenda_cabe_no_contorno_mesmo_com_muitos_pedidos():
+    from grafizza import compartilhada as C
+    g = {"corte_mm": {"largura": 40, "altura": 40}, "formato": "redondo", "status": "em_validacao",
+         "legenda": {"largura": 110, "altura": 5, "destacavel": True}}
+    def folha(n):
+        return {"tipo": "compartilhada", "blocos": [{"item_id": str(i), "pedido": f"26122{i}BM0KWQD{i}", "unidades_pedido": 100,
+                                                       "fileira_de": i + 1, "fileira_ate": i + 1} for i in range(n)]}
+    dois = C._legenda(folha(2), 3, 3, g)
+    assert dois.startswith(">ID Ped.: ") and "_4x4cm_Red._100un._Fil.1-1 | " in dois and dois.endswith("_F03/03<")
+    for n in range(2, 8):
+        assert C.cabe_na_legenda(g, C._legenda(folha(n), 3, 3, g)), n

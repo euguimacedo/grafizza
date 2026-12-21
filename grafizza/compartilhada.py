@@ -139,12 +139,38 @@ def _legenda(folha, n, total, g, reposicao=False, itens=None) -> str:
     tam = f"{pdfgen.fmt_mm(g['corte_mm']['largura'] / 10)}x{pdfgen.fmt_mm(g['corte_mm']['altura'] / 10)}cm"
     abrev = {"redondo": "Red.", "quadrado": "Quad."}.get(g.get("formato"), str(g.get("formato") or ""))
     larg = max(2, len(str(total)))
-    partes = [f"{b['pedido']}_{tam}_{abrev}_{pdfgen.fmt_int(b.get('unidades_pedido') or 0)}un._Fil.{b['fileira_de']}-{b['fileira_ate']}"
-              for b in folha["blocos"]]
-    txt = ">ID Ped.: " + " | ".join(partes) + f"_F{n:0{larg}d}/{total:0{larg}d}{'-R' if reposicao else ''}<"
-    if g.get("status") == "demonstracao":
-        txt = "DEMO " + txt
-    return txt
+    fim = f"_F{n:0{larg}d}/{total:0{larg}d}{'-R' if reposicao else ''}<"
+    demo = "DEMO " if g.get("status") == "demonstracao" else ""
+    blocos = folha["blocos"]
+    # do mais completo ao mais curto: usa o primeiro que cabe no contorno da mini legenda com letra legível
+    opcoes = [
+        ">ID Ped.: " + " | ".join(f"{b['pedido']}_{tam}_{abrev}_{pdfgen.fmt_int(b.get('unidades_pedido') or 0)}un."
+                                  f"_Fil.{b['fileira_de']}-{b['fileira_ate']}" for b in blocos) + fim,
+        f">{tam}_{abrev} ID Ped.: " + " | ".join(f"{b['pedido']}_{pdfgen.fmt_int(b.get('unidades_pedido') or 0)}un."
+                                                  f"_Fil.{b['fileira_de']}-{b['fileira_ate']}" for b in blocos) + fim,
+        f">{tam}_{abrev} ID Ped.: " + " | ".join(f"{b['pedido']}_Fil.{b['fileira_de']}-{b['fileira_ate']}" for b in blocos) + fim,
+        # muitos pedidos na mesma folha: cada um já tem o "ID Ped." completo na lateral, na altura das fileiras dele
+        f">{tam}_{abrev} {len(blocos)} pedidos nesta folha: ID Ped. na lateral de cada um" + fim,
+    ]
+    for txt in opcoes:
+        if cabe_na_legenda(g, demo + txt):
+            return demo + txt
+    return demo + opcoes[-1]
+
+
+LETRA_MINIMA_PT = 3.5
+
+
+def cabe_na_legenda(g, texto) -> bool:
+    """O texto cabe no contorno de corte da mini legenda do molde com letra de pelo menos 3,5 pt?
+    (mesma conta de pdfgen.desenhar_legenda: margem de 1,5 mm nas pontas quando a legenda é destacável)"""
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+    lg = g.get("legenda")
+    if not lg:
+        return True
+    margem = 1.5 if lg.get("destacavel") else 0.5
+    disp = (float(lg["largura"]) - 2 * margem) * mm
+    return stringWidth(texto, pdfgen.FONTE_LEGENDA, LETRA_MINIMA_PT) <= disp
 
 
 def _separadores(c, g, fils, folha):
@@ -197,8 +223,11 @@ def _etiquetas(c, g, fils, folha):
         altura_bloco = abs(y_ini - y_fim) + h * mm - 4 * mm
         if livre >= 2.0:
             # em pé na margem: o tamanho cabe na largura da margem e na altura do bloco
-            t = min(7.0, livre / 0.254 * 0.9)
-            t = min(t, t * altura_bloco / max(1, stringWidth(texto, fonte, t)))
+            t0 = min(7.0, livre / 0.254 * 0.9)
+            for texto in (texto, f"ID Ped.: {b['pedido']}_Fil.{b['fileira_de']}-{b['fileira_ate']}", f"{b['pedido']}_Fil.{b['fileira_de']}-{b['fileira_ate']}"):
+                t = min(t0, t0 * altura_bloco / max(1, stringWidth(texto, fonte, t0)))
+                if t >= 3.5:
+                    break
             if t < 3.0:
                 continue
             x = (MARGEM_IMPRESSORA_MM + livre / 2) * mm
