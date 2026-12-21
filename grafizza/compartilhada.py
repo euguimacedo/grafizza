@@ -103,10 +103,14 @@ def planejar(lote) -> dict:
             "tamanho_mm": g["corte_mm"]["largura"], "formato": g.get("formato"),
             "por_fileira": [len(f) for f in fils], "n_fileiras": R, "capacidade": C,
             "folhas": folhas, "n_folhas": len(folhas), "n_folhas_normal": normal,
+            "adesivos": len(folhas) * C, "adesivos_normal": normal * C,
+            "pedidas": sum(int(it["unidades"]) for it, _ in grp["itens"]),
             "pedidos": len(grp["itens"]),
         })
     return {"grupos": saida, "ignorados": ignorados,
-            "folhas": sum(x["n_folhas"] for x in saida), "folhas_normal": sum(x["n_folhas_normal"] for x in saida)}
+            "folhas": sum(x["n_folhas"] for x in saida), "folhas_normal": sum(x["n_folhas_normal"] for x in saida),
+            "adesivos": sum(x["adesivos"] for x in saida), "adesivos_normal": sum(x["adesivos_normal"] for x in saida),
+            "pedidas": sum(x["pedidas"] for x in saida)}
 
 
 def _bloco(it, de, ate, adesivos, pedidas):

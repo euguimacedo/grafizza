@@ -696,9 +696,9 @@ async function renderComp() {
     <ul class="comp-quem">${f.blocos.map((b) => `<li><i style="background:${cor[b.pedido]}"></i>${f.tipo === "inteira" ? "Folha inteira" : `Fileiras <b>${b.fileira_de}–${b.fileira_ate}</b>`} · ${esc(b.pedido)}${b.cliente ? ` <small>(${esc(b.cliente)})</small>` : ""}<br><small>${fmt(b.adesivos)} adesivos${b.brinde ? ` · ${b.brinde} de brinde` : ""}</small></li>`).join("")}</ul></div>`;
   area.innerHTML = !p.grupos.length ? `<p class="dica">Nenhum pedido pronto para a folha compartilhada. Termine a etapa <b>Conferir</b>.</p>` : `
     <div class="numeros comp-num">
-      <div class="numero"><b>${p.folhas_normal}</b><span>folhas no modo normal</span></div>
-      <div class="numero destaque-turq"><b>${p.folhas}</b><span>folhas com a compartilhada</span></div>
-      <div class="numero ${economia > 0 ? "destaque-turq" : ""}"><b>${economia > 0 ? economia : "0"}</b><span>${economia > 0 ? (economia === 1 ? "folha economizada" : "folhas economizadas") : "nada a economizar neste lote"}</span></div>
+      <div class="numero"><b>${p.folhas_normal}</b><span>folhas no modo normal</span><small class="comp-ades">${fmt(p.adesivos_normal)} adesivos (${fmt(p.adesivos_normal - p.pedidas)} de brinde)</small></div>
+      <div class="numero destaque-turq"><b>${p.folhas}</b><span>folhas com a compartilhada</span><small class="comp-ades">${fmt(p.adesivos)} adesivos (${fmt(p.adesivos - p.pedidas)} de brinde)</small></div>
+      <div class="numero ${economia > 0 ? "destaque-turq" : ""}"><b>${economia > 0 ? economia : "0"}</b><span>${economia > 0 ? (economia === 1 ? "folha economizada" : "folhas economizadas") : "nada a economizar neste lote"}</span><small class="comp-ades">pedidos: ${fmt(p.pedidas)} adesivos${p.adesivos_normal > p.adesivos ? ` · ${fmt(p.adesivos_normal - p.adesivos)} a menos de brinde` : ""}</small></div>
     </div>
     <details class="comp-como" open><summary><b>Como funciona</b></summary><ol>
       <li><b>Pedido grande</b> usa folhas inteiras só dele; só o que sobra vai para a folha compartilhada.</li>
