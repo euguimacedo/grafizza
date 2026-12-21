@@ -513,3 +513,5 @@ body.escuro #btn-assistente { background: var(--turq); color: #16181c; border-co
 .comp-bloco { grid-column: 1; border-radius: 3px; opacity: .9; }
 .comp-quem { list-style: none; padding: 0; margin: 6px 0 0; font-size: 12.5px; } .comp-quem li { margin: 4px 0; }
 .comp-quem i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: middle; }
+
+.comp-ultima { margin-top: 12px; border-top: 1px solid var(--linha); padding-top: 10px; font-size: 14px; }

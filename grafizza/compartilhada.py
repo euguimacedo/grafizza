@@ -116,13 +116,14 @@ def _bloco(it, de, ate, adesivos, pedidas):
             "brinde": max(0, adesivos - (pedidas if pedidas is not None else adesivos))}
 
 
-def _legenda(folha, n, total, g) -> str:
+def _legenda(folha, n, total, g, reposicao=False) -> str:
     tam = f"{pdfgen.fmt_mm(g['corte_mm']['largura'] / 10)}x{pdfgen.fmt_mm(g['corte_mm']['altura'] / 10)}cm"
+    r = "-R" if reposicao else ""
     if folha["tipo"] == "inteira":
         b = folha["blocos"][0]
-        return f">F{n:02d}/{total:02d} {b['pedido']}_{tam}_{b['unidades_pedido']}un.<"
+        return f">F{n:02d}/{total:02d}{r} {b['pedido']}_{tam}_{b['unidades_pedido']}un.<"
     partes = [f"Fil.{b['fileira_de']}-{b['fileira_ate']}: {b['pedido']}" for b in folha["blocos"]]
-    return f">F{n:02d}/{total:02d} {tam} · " + " | ".join(partes) + "<"
+    return f">F{n:02d}/{total:02d}{r} {tam} · " + " | ".join(partes) + "<"
 
 
 def _separadores(c, g, fils, folha):
@@ -196,7 +197,7 @@ def _etiquetas(c, g, fils, folha):
     c.restoreState()
 
 
-def _gerar_pdf_grupo(lote, grp, destino):
+def _gerar_pdf_grupo(lote, grp, destino, apenas=None, reposicao=False):
     from pypdf import PdfReader, PdfWriter, Transformation
     g = gab.carregar(grp["gabarito_id"])
     fils = fileiras(g)
@@ -205,8 +206,10 @@ def _gerar_pdf_grupo(lote, grp, destino):
     tmp = destino.with_suffix(".camada.pdf")
     c = rl_canvas.Canvas(str(tmp), pageCompression=1)
     total = len(grp["folhas"])
+    indices = list(range(total)) if apenas is None else [i for i in apenas if 0 <= i < total]
     cache = {}
-    for n, folha in enumerate(grp["folhas"], start=1):
+    for i in indices:
+        n, folha = i + 1, grp["folhas"][i]
         c.setPageSize((W, H))
         for b in folha["blocos"]:
             it = itens[b["item_id"]]
@@ -217,14 +220,15 @@ def _gerar_pdf_grupo(lote, grp, destino):
             pdfgen.desenhar_bloco(c, g, pos, it, cam, cache[cam], pdfgen.ajuste_padrao(it))
         _separadores(c, g, fils, folha)
         _etiquetas(c, g, fils, folha)
-        pdfgen.desenhar_legenda(c, g, _legenda(folha, n, total, g))
+        pdfgen.desenhar_legenda(c, g, _legenda(folha, n, total, g, reposicao))
         c.showPage()
     c.save()
     over = PdfReader(str(tmp))
     w = PdfWriter()
     bp = gab.caminho_base(g)
     base = gab.pagina_base(bp) if bp else None
-    for k, folha in enumerate(grp["folhas"]):
+    for k, i in enumerate(indices):
+        folha = grp["folhas"][i]
         pagina = w.add_blank_page(width=W, height=H)
         camadas = [over.pages[k]] if base is None else (
             [over.pages[k], base] if g.get("camada_base", "acima") == "acima" else [base, over.pages[k]])
@@ -236,7 +240,7 @@ def _gerar_pdf_grupo(lote, grp, destino):
                 pagina.merge_page(cam)
         pagina.compress_content_streams()
         quem = " + ".join(b["pedido"] for b in folha["blocos"])
-        w.add_outline_item(title=f"Folha {k + 1:02d}/{total:02d} — {quem}", page_number=k)
+        w.add_outline_item(title=f"Folha {i + 1:02d}/{total:02d}{'-R' if reposicao else ''} — {quem}", page_number=k)
     w.add_metadata({"/Title": f"Folha compartilhada — {grp['gabarito']}", "/Creator": "Grafizza — Produção de Adesivos"})
     with open(destino, "wb") as fh:
         w.write(fh)
@@ -338,3 +342,57 @@ def gerar(lote_id) -> dict:
                        pedidos=pedidos, folhas=folhas, adesivos=sum(l["qtd_impressa"] for l in linhas),
                        compartilhada=True)
     return resultado
+
+
+def ultima_geracao(lote) -> dict:
+    """A última geração da folha compartilhada do lote (para reimprimir uma folha dela)."""
+    from pathlib import Path
+    for ger in reversed(lote.get("geracoes") or []):
+        if ger.get("compartilhada") and not ger.get("reposicao"):
+            arq = Path(ger["pasta"]) / "resumo.json"
+            res = store.ler_json(arq) if arq.exists() else None
+            if res and res.get("plano"):
+                return {"pasta": ger["pasta"], "data": ger["data"],
+                        "grupos": [{"gabarito": grp["gabarito"], "plt": grp["plt"], "n_folhas": grp["n_folhas"],
+                                    "folhas": [" + ".join(b["pedido"] for b in f["blocos"]) for f in grp["folhas"]]}
+                                   for grp in res["plano"]["grupos"]]}
+    return None
+
+
+def reimprimir(lote_id, pasta_geracao, grupo, folhas) -> dict:
+    """Reposição de folha(s) da folha compartilhada: as mesmas folhas que foram impressas (do plano guardado
+    na geração), marcadas com -R na legenda, no mesmo molde e com o mesmo PLT."""
+    from pathlib import Path
+    from . import lote as L
+    lote = L.carregar(lote_id)
+    pasta_geracao = Path(pasta_geracao)
+    if not config.dentro_da_saida(pasta_geracao) or not (pasta_geracao / "resumo.json").exists():
+        raise ValueError("Geração da folha compartilhada não encontrada.")
+    res = store.ler_json(pasta_geracao / "resumo.json")
+    grupos = (res.get("plano") or {}).get("grupos") or []
+    if not 0 <= int(grupo) < len(grupos):
+        raise ValueError("Tamanho não encontrado nessa geração.")
+    grp = grupos[int(grupo)]
+    total = grp["n_folhas"]
+    folhas = sorted({int(f) for f in folhas})
+    if not folhas or any(not 1 <= f <= total for f in folhas):
+        raise ValueError(f"Esse PDF tem {total} folha(s). Escolha números de 1 a {total}.")
+    agora = _dt.datetime.now()
+    pasta = config.pasta_saida() / L._limpar(lote["nome"]) / (agora.strftime("%Y%m%d-%H%M%S") + "-reposicao-compartilhada")
+    pasta.mkdir(parents=True, exist_ok=True)
+    tam = pdfgen.fmt_mm(grp["tamanho_mm"] / 10)
+    sufixo = "-".join(f"F{f:02d}" for f in folhas)
+    nome = f"COMPARTILHADA_{tam}x{tam}cm_{str(grp['formato']).capitalize()}_REPOSICAO_{sufixo}.pdf"
+    _gerar_pdf_grupo(lote, grp, pasta / nome, apenas=[f - 1 for f in folhas], reposicao=True)
+    pedidos = sorted({b["pedido"] for f in folhas for b in grp["folhas"][f - 1]["blocos"]})
+    out = {"pasta": str(pasta), "pdf": nome, "folhas": folhas, "total": total, "plts": [grp["plt"]],
+           "data": agora.isoformat(timespec="seconds"), "pedido": " + ".join(pedidos)}
+    store.gravar_json(pasta / "resumo.json", out)
+    lote = L.carregar(lote_id)
+    lote.setdefault("geracoes", []).append({"pasta": str(pasta), "data": out["data"], "gerados": 1, "folhas": len(folhas),
+                                            "compartilhada": True,
+                                            "reposicao": f"Folha compartilhada {grp['gabarito']}: folha(s) {', '.join(map(str, folhas))}"})
+    L.salvar(lote)
+    registro.registrar("reposicao", lote=lote["nome"], lote_id=lote["id"], pasta=str(pasta), pedido=" + ".join(pedidos),
+                       sku="", folhas=len(folhas), numeros_folhas=folhas, total_folhas=total, compartilhada=True)
+    return out

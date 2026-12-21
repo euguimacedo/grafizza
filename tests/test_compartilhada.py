@@ -51,3 +51,22 @@ def test_sobras_empacotadas_sem_dividir_cliente(dados):
     # 8 + 8 + 8 fileiras não cabem juntas em 10: cada pedido fica inteiro na sua folha
     assert all(len({b["pedido"] for b in f["blocos"]}) == 1 for f in grp["folhas"])
     assert p["folhas"] == 3
+
+
+def test_reimprimir_folha_da_compartilhada(dados):
+    from grafizza import compartilhada as C
+    from grafizza import lote as L
+    its = []
+    for n in ("PEDA", "PEDB"):
+        it = item(n, sku="ADV40Q100", kits=1)
+        confirmar_arte(it, fazer_imagem(dados / "artes" / f"{n}.png"))
+        its.append(it)
+    lote = L.criar(its)
+    r = C.gerar(lote["id"])
+    ult = C.ultima_geracao(L.carregar(lote["id"]))
+    assert ult["pasta"] == r["pasta"] and ult["grupos"][0]["folhas"][2] == "PEDA + PEDB"
+    rep = C.reimprimir(lote["id"], r["pasta"], 0, [3])
+    pdf = PdfReader(str(Path(rep["pasta"]) / rep["pdf"]))
+    assert len(pdf.pages) == 1 and rep["folhas"] == [3] and rep["total"] == 3
+    assert "F03/03-R" in pdf.pages[0].extract_text()
+    assert rep["pedido"] == "PEDA + PEDB"

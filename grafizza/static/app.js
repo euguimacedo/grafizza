@@ -711,8 +711,38 @@ async function renderComp() {
       <div class="comp-folhas">${g.folhas.map((f, i) => folhaHtml(g, f, i + 1)).join("")}</div></div>`).join("")}
     ${p.ignorados.length ? `<p class="dica">⏭ Fora da folha compartilhada (ainda não prontos): ${p.ignorados.map((x) => esc(x.pedido)).join(", ")}</p>` : ""}
     <div class="linha" style="margin-top:12px"><button id="btn-comp-gerar" class="primario grande">🧩 Gerar PDFs da folha compartilhada</button></div>
+    ${p.ultima ? `<div class="comp-ultima"><b>Última geração da folha compartilhada:</b> ${esc(new Date(p.ultima.data).toLocaleString("pt-BR"))}
+      <ul class="lista-simples">${p.ultima.grupos.map((g, i) => `<li><div style="flex:1">${esc(g.gabarito)} · ${g.n_folhas} folhas</div>
+        <button class="mini" data-comp-reimp="${i}" data-total="${g.n_folhas}" data-pasta="${esc(p.ultima.pasta)}" data-folhas="${esc(JSON.stringify(g.folhas))}">Reimprimir folha</button></li>`).join("")}</ul></div>` : ""}
     <div id="comp-resultado"></div>`;
   const bg = $("#btn-comp-gerar"); if (bg) bg.addEventListener("click", gerarComp);
+  ligarReimprimirComp(area);
+}
+function ligarReimprimirComp(raiz) {
+  $$("[data-comp-reimp]", raiz).forEach((b) => b.addEventListener("click", async () => {
+    const total = +b.dataset.total, quem = b.dataset.folhas ? JSON.parse(b.dataset.folhas) : [];
+    const guia = quem.length ? "\n\n" + quem.map((q, k) => `Folha ${k + 1}: ${q}`).join("\n") : "";
+    const resp = prompt(`Qual folha da folha compartilhada você quer reimprimir? (de 1 a ${total})\nPara mais de uma, separe por vírgula. Ex.: 3, 4${guia}`);
+    if (!resp) return;
+    const folhas = resp.split(/[,; ]+/).map((x) => parseInt(x, 10)).filter((n) => !isNaN(n));
+    const r = await tenta(() => api(`/api/lotes/${S.lote.id}/compartilhada/reimprimir`, { method: "POST", json: { pasta: b.dataset.pasta, grupo: +b.dataset.compReimp, folhas } }));
+    if (!r) return;
+    const cam = r.pasta + (r.pasta.includes("\\") ? "\\" : "/") + r.pdf;
+    const larg = Math.max(2, String(r.total).length), num = (f) => String(f).padStart(larg, "0");
+    const caixa = document.createElement("div");
+    caixa.className = "sucesso";
+    caixa.innerHTML = `<h2>✓ Reposição pronta</h2>
+      <p>Folha compartilhada · folha(s) <b>${r.folhas.map((f) => `F${num(f)}/${num(r.total)}-R`).join(", ")}</b> (${esc(r.pedido)}).
+      Imprima a 100% e corte com <span class="corte-info">${r.plts.map(esc).join(" e ")}</span>.</p>
+      <div class="linha"><a href="/api/arquivo?caminho=${encodeURIComponent(cam)}" target="_blank" data-pdf="${esc(cam)}"><button class="primario">Abrir PDF da reposição</button></a>
+      <button data-abrir-rep>Abrir a pasta</button></div>`;
+    $("#comp-resultado").prepend(caixa);
+    $("[data-abrir-rep]", caixa).addEventListener("click", () => abrirPasta(r.pasta));
+    caixa.scrollIntoView({ behavior: "smooth", block: "center" });
+    aviso("✓ Reposição da folha compartilhada pronta.", false, 6000);
+    S.lote.geracoes = (S.lote.geracoes || []).concat([{ pasta: r.pasta, data: r.data, gerados: 1, compartilhada: true, reposicao: `Folha compartilhada: folha(s) ${r.folhas.join(", ")}` }]);
+    renderGerarHistorico();
+  }));
 }
 async function gerarComp() {
   const b = $("#btn-comp-gerar"); b.disabled = true; b.textContent = "Gerando…";
@@ -724,11 +754,13 @@ async function gerarComp() {
   $("#comp-resultado").innerHTML = `<div class="sucesso"><h2>✓ Pronto! ${plural(r.gerados, "PDF da folha compartilhada", "PDFs da folha compartilhada")}</h2>
     <p>Imprima a <b>100% (tamanho real)</b> e corte com o PLT de cada pasta, igual ao normal. Depois separe os clientes na linha tracejada, conferindo pela lista.</p>
     <p class="caminho">📁 <code>${esc(r.pasta)}</code></p>
-    <ul class="lista-simples">${r.pdfs.map((x) => `<li><div style="flex:1"><b>${esc(x.grupo)}</b> · ${x.folhas} folhas <small>(normal: ${x.folhas_normal})</small></div>
-      <a href="${arq(x.pdf)}" target="_blank" data-pdf="${esc(cam(x.pdf))}"><button class="mini">Abrir PDF</button></a></li>`).join("")}</ul>
+    <ul class="lista-simples">${r.pdfs.map((x, i) => `<li><div style="flex:1"><b>${esc(x.grupo)}</b> · ${x.folhas} folhas <small>(normal: ${x.folhas_normal})</small></div>
+      <a href="${arq(x.pdf)}" target="_blank" data-pdf="${esc(cam(x.pdf))}"><button class="mini">Abrir PDF</button></a>
+      <button class="mini" data-comp-reimp="${i}" data-total="${x.folhas}" data-pasta="${esc(r.pasta)}" data-folhas="${esc(JSON.stringify(((r.plano.grupos[i] || {}).folhas || []).map((f) => f.blocos.map((q) => q.pedido).join(" + "))))}">Reimprimir folha</button></li>`).join("")}</ul>
     <div class="linha"><button class="primario" data-abrir-comp>📁 Abrir a pasta</button>
       <a href="${arq("lista_compartilhada.pdf")}" target="_blank" data-pdf="${esc(cam("lista_compartilhada.pdf"))}"><button>Lista da folha compartilhada</button></a></div></div>`;
   $("#comp-resultado [data-abrir-comp]").addEventListener("click", () => abrirPasta(r.pasta));
+  ligarReimprimirComp($("#comp-resultado"));
   aviso("✓ PDFs da folha compartilhada gerados.", false, 6000);
   S.lote.geracoes = (S.lote.geracoes || []).concat([{ pasta: r.pasta, data: r.data, gerados: r.gerados, compartilhada: true }]);
   const hist = $("#historico"); if (hist) renderGerarHistorico();

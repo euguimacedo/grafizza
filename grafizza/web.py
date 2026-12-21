@@ -441,7 +441,19 @@ def gerar(lid):
 def compartilhada_plano(lid):
     """Folha compartilhada (modo separado): como os pedidos dividiriam as folhas."""
     from . import compartilhada
-    return jsonify(compartilhada.planejar(_lote(lid)))
+    lote = _lote(lid)
+    return jsonify({**compartilhada.planejar(lote), "ultima": compartilhada.ultima_geracao(lote)})
+
+
+@app.post("/api/lotes/<lid>/compartilhada/reimprimir")
+def compartilhada_reimprimir(lid):
+    from . import compartilhada
+    _lote(lid)
+    d = request.get_json() or {}
+    try:
+        return jsonify(compartilhada.reimprimir(lid, d.get("pasta", ""), d.get("grupo", 0), d.get("folhas") or []))
+    except ValueError as e:
+        return jsonify({"erro": str(e)}), 400
 
 
 @app.post("/api/lotes/<lid>/compartilhada/gerar")
