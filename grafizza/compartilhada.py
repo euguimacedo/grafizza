@@ -191,33 +191,63 @@ def _gerar_pdf_grupo(lote, grp, destino):
     tmp.unlink(missing_ok=True)
 
 
-def _lista_pdf(caminho, plano, lote):
-    """Lista para separar: em cada folha, as fileiras de cada pedido."""
+def _lista_pdf(caminho, plano, lote, pdfs):
+    """Lista para separar, no MESMO padrão da lista de produção normal (fonte, cores, tabela e selo do canal),
+    com as colunas da folha compartilhada: em cada folha, as fileiras de cada pedido."""
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4, landscape
-    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+    from . import lote as L
     est = getSampleStyleSheet()
-    doc = SimpleDocTemplate(str(caminho), pagesize=landscape(A4), leftMargin=24, rightMargin=24, topMargin=24, bottomMargin=24,
-                            title=f"Folha compartilhada — {lote['nome']}")
-    hist = [Paragraph(f"<b>Folha compartilhada</b> — {lote['nome']}", est["Title"]),
-            Paragraph(f"{plano['folhas']} folhas (no modo normal seriam {plano['folhas_normal']}). "
-                      "Corte cada folha com o PLT do molde e separe os clientes na linha tracejada.", est["Normal"]),
-            Spacer(1, 10)]
-    for grp in plano["grupos"]:
-        hist.append(Paragraph(f"<b>{grp['gabarito']}</b> · PLT <b>{grp['plt']}</b> · {grp['n_folhas']} folhas", est["Heading3"]))
-        dados = [["Folha", "Fileiras", "Pedido", "Cliente", "Canal", "Pedido (un.)", "Nesta folha", "Brinde"]]
-        for n, f in enumerate(grp["folhas"], start=1):
+    cel = ParagraphStyle("cel", parent=est["Normal"], fontName="Helvetica", fontSize=8, leading=10, wordWrap="CJK")
+    cab = ParagraphStyle("cab", parent=cel, fontName="Helvetica-Bold")
+    num = ParagraphStyle("num", parent=cel, alignment=2)
+    txt = ParagraphStyle("txt", parent=cel, wordWrap=None)
+    titulo = f"Lista de produção — {lote['nome']} · Folha compartilhada"
+    doc = SimpleDocTemplate(str(caminho), pagesize=landscape(A4), leftMargin=24, rightMargin=24,
+                            topMargin=24, bottomMargin=24, title=titulo, author="Grafizza — Produção de Adesivos")
+    el = [Paragraph(titulo, est["Title"]),
+          Paragraph("Imprimir a 100% (tamanho real) com as configurações do molde validado. Imprima e corte uma pasta "
+                    "de cada vez, na ordem: na CamPro, selecione no U Disk o PLT indicado em cada grupo. Depois do corte, "
+                    "separe os clientes na linha tracejada de cada folha, conferindo as fileiras abaixo.", est["Normal"]),
+          Paragraph(f"<b>{plano['folhas']} folha(s)</b> com a folha compartilhada (no modo normal seriam "
+                    f"{plano['folhas_normal']}).", est["Normal"])]
+    itens = {it["id"]: it for it in lote["itens"]}
+    larguras = [190, 42, 50, 96, 120, 105, 55, 70, 62]          # soma 790 pt, como na lista normal
+    for n, (grp, info) in enumerate(zip(plano["grupos"], pdfs), start=1):
+        pasta_g, pdf_nome = info["pdf"].split("/")[0], info["pdf"].split("/")[-1]
+        el += [Spacer(1, 10), Paragraph(f"<b>{n}. Pasta:</b> {pasta_g} &nbsp; | &nbsp; <b>PLT:</b> {grp['plt']} "
+                                        f"&nbsp; | &nbsp; {grp['n_folhas']} folha(s)", est["Heading3"])]
+        dados = [[Paragraph(t, cab if i < 6 else ParagraphStyle("cn", parent=cab, alignment=2))
+                  for i, t in enumerate(["PDF", "Folha", "Fileiras", "Pedido", "SKU", "Canal", "Pedida", "Nesta folha", "Brinde"])]]
+        divisoes = []
+        for k, f in enumerate(grp["folhas"], start=1):
+            if k > 1:
+                divisoes.append(len(dados))
             for b in f["blocos"]:
-                dados.append([f"{n:02d}/{grp['n_folhas']:02d}", f"{b['fileira_de']}–{b['fileira_ate']}", b["pedido"],
-                              b["cliente"] or "", b["canal"] or "", b["unidades_pedido"] or "", b["adesivos"], b["brinde"]])
-        t = Table(dados, repeatRows=1, colWidths=[50, 60, 150, 130, 110, 70, 70, 50])
-        t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#16181c")),
-                               ("TEXTCOLOR", (0, 0), (-1, 0), colors.white), ("FONTSIZE", (0, 0), (-1, -1), 9),
-                               ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#cccccc")),
-                               ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f2fbfa")])]))
-        hist += [t, Spacer(1, 12)]
-    doc.build(hist)
+                it = itens.get(b["item_id"], {})
+                fil = "todas" if f["tipo"] == "inteira" else f"{b['fileira_de']}–{b['fileira_ate']}"
+                dados.append([Paragraph(pdf_nome, cel), Paragraph(f"{k:02d}/{grp['n_folhas']:02d}", cel), Paragraph(fil, cel),
+                              Paragraph(str(b["pedido"]), cel), Paragraph(str(it.get("sku") or ""), cel),
+                              L._selo_canal(b.get("canal") or "", txt),
+                              Paragraph(pdfgen.fmt_int(b["pedidas"]), num), Paragraph(pdfgen.fmt_int(b["adesivos"]), num),
+                              Paragraph(pdfgen.fmt_int(b["brinde"]), num)])
+        t = Table(dados, repeatRows=1, colWidths=larguras)
+        estilo = [("GRID", (0, 0), (-1, -1), 0.3, colors.grey),
+                  ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#CFFAF5")),
+                  ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                  ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]
+        estilo += [("LINEABOVE", (0, r), (-1, r), 1.2, colors.HexColor("#16181c")) for r in divisoes]   # troca de folha
+        t.setStyle(TableStyle(estilo))
+        el.append(t)
+    el += [Spacer(1, 6), Paragraph("Fileiras: contadas de cima para baixo na folha. \"todas\" = folha inteira de um pedido só. "
+                                   "Linha mais grossa na tabela = começa outra folha.", est["Italic"])]
+    if plano.get("ignorados"):
+        el += [Spacer(1, 12), Paragraph("Itens pendentes (não gerados)", est["Heading3"])]
+        for x in plano["ignorados"]:
+            el.append(Paragraph(f"Pedido {x['pedido']}: {x['motivo']}", est["Normal"]))
+    doc.build(el)
 
 
 def gerar(lote_id) -> dict:
@@ -242,7 +272,7 @@ def gerar(lote_id) -> dict:
         linhas.append({"pdf": f"{sub}/{arq}", "folhas_total": grp["n_folhas"],
                        "qtd_impressa": grp["n_folhas"] * grp["capacidade"], "pedido": "",
                        "pedidos": sorted({b["pedido"] for f in grp["folhas"] for b in f["blocos"]})})
-    _lista_pdf(pasta / "lista_compartilhada.pdf", plano, lote)
+    _lista_pdf(pasta / "lista_compartilhada.pdf", plano, lote, pdfs)
     resultado = {"pasta": str(pasta), "data": agora.isoformat(timespec="seconds"), "gerados": len(pdfs),
                  "compartilhada": True, "pdfs": pdfs, "plano": plano, "linhas": linhas}
     store.gravar_json(pasta / "resumo.json", resultado)
