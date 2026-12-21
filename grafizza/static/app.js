@@ -154,6 +154,7 @@ function atualizarPassos() {
 }
 function setLote(l) {
   if (l && l.concluido_em) l = null;      // lote concluído não fica como lote atual
+  if ((l && l.id) !== (S.lote && S.lote.id)) fecharModos();
   S.lote = l;
   if (l) localStorage.setItem("grafizza_lote", l.id); else localStorage.removeItem("grafizza_lote");
   $("#lote-atual").title = l ? `${l.nome} · ${l.resumo.prontos} de ${l.resumo.itens} prontos` : "";
@@ -675,14 +676,19 @@ $("#btn-concluir-lote").addEventListener("click", async () => {
     if (r) { LOTES.lista = r; renderLotes(); setLote(await api(`/api/lotes/${l.id}`)); abrirAba("gerar"); }
   });
 });
-/* Modo normal: também abre e fecha, como a folha compartilhada (começa aberto; o Grafizza lembra) */
-const NORMAL = { aberto: localStorage.getItem("grafizza_normal_aberto") !== "nao" };
+/* Modo normal: também abre e fecha, como a folha compartilhada. Os dois começam FECHADOS a cada lote:
+   o operador escolhe o modo de propósito, sem clicar no automático. */
+const NORMAL = { aberto: false };
+function fecharModos() {      // lote diferente: os dois modos fecham de novo
+  NORMAL.aberto = false; COMP.aberto = false; aplicarNormal();
+  $("#comp-area").hidden = true; $("#btn-comp").textContent = "🧩 Abrir folha compartilhada";
+}
 function aplicarNormal() {
   $("#normal-area").hidden = !NORMAL.aberto;
   $("#btn-normal").textContent = NORMAL.aberto ? "Fechar" : "🖨 Abrir modo normal";
 }
 $("#btn-normal").addEventListener("click", () => {
-  NORMAL.aberto = !NORMAL.aberto; localStorage.setItem("grafizza_normal_aberto", NORMAL.aberto ? "sim" : "nao"); aplicarNormal();
+  NORMAL.aberto = !NORMAL.aberto; aplicarNormal();
 });
 aplicarNormal();
 /* ------------------------------------------------------------------ folha compartilhada (modo separado) */
@@ -780,6 +786,7 @@ function renderGerar() {
   $("#btn-concluir-lote").hidden = !S.lote;
   $("#comp-caixa").hidden = !S.lote;
   $("#normal-caixa").hidden = !S.lote;
+  $("#escolha-modo").hidden = !S.lote;
   if (COMP.aberto) renderComp();
   const el = $("#resumo-gerar"); if (!S.lote) { el.innerHTML = ""; $("#historico").innerHTML = ""; return; }
   const prontos = S.lote.itens.filter((i) => i.pronto), pend = S.lote.itens.filter((i) => !i.pronto);
