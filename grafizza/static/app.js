@@ -248,7 +248,14 @@ async function atualizarLeitura(i) {
       : !x.formato ? `<span class="st atencao">escolher formato depois</span>` : `<span class="st ok">✓ entendido</span>`;
     const algumSemKit = r.itens.some((x) => !x.kits);
     if (algumSemKit) $(".det-colunas", bloco).open = true;
-    el.innerHTML = `<p class="dica">${plural(r.total, "pedido", "pedidos")} nesta planilha:</p>
+    const pul = (r.pulados || []).length ? `<p class="dica">⏭ ${plural(r.pulados.length, "pedido cancelado ou não pago ficou", "pedidos cancelados ou não pagos ficaram")} de fora: ${r.pulados.map((x) => `${esc(x.pedido)} (${esc(x.status)})`).join(", ")}</p>` : "";
+    if (!r.total && !(p.linhas || []).length) {
+      el.innerHTML = `<p class="st atencao">⚠ Esta planilha veio vazia: só tem a linha dos títulos, nenhum pedido.</p>
+        <p class="dica">Exporte de novo. Na Shopee, os pedidos com etiqueta já impressa não saem no "Exportar" da aba <b>A Enviar</b>:
+        use a aba <b>Todos</b> → Exportar, com o período dos pedidos.</p>`;
+      return;
+    }
+    el.innerHTML = pul + `<p class="dica">${plural(r.total, "pedido", "pedidos")} nesta planilha:</p>
       ${r.itens.map((x) => `<div class="leitura-cartao"><div><div class="pedido">Pedido ${esc(x.pedido)}</div>
         <div class="frase">${esc(fraseProduto(x))} <small>${esc(fraseKits(x))}</small></div>
         ${fraseConferencia(x)}

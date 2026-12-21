@@ -260,3 +260,22 @@ def test_canal_pelo_numero_do_pedido(dados):
     lote = L.criar([{"id": "a1", "linha": 2, "pedido": "2612150BXN198N", "sku": "X", "variacao": "", "kits": 1}],
                    mapeamento={"pedido": "Nº de Pedido da Plataforma", "sku": "SKU", "quantidade": "Qtd."})
     assert L.carregar(lote["id"])["itens"][0]["canal"] == "Shopee (UpSeller)"
+
+
+def test_shopee_direto_pula_cancelados_e_nao_pagos(dados):
+    """Planilha exportada direto da Shopee (aba Todos): só entram os pedidos para produzir."""
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["ID do pedido", "Status do pedido", "Nº de referência do SKU principal", "Nome do Produto",
+               "Número de referência SKU", "Nome da variação", "Quantidade", "Returned quantity",
+               "Nome de usuário (comprador)", "Data de criação do pedido"])
+    ws.append(["261220AAAAAAA1", "A Enviar", "", "Adesivos", "", "4x4cm Redondo,100", 1, 0, "cliente1", "2026-12-20 10:00"])
+    ws.append(["261220AAAAAAA2", "Cancelado", "", "Adesivos", "", "4x4cm Redondo,100", 1, 0, "cliente2", "2026-12-20 11:00"])
+    ws.append(["261220AAAAAAA3", "Não pago", "", "Adesivos", "", "4x4cm Redondo,100", 1, 0, "cliente3", "2026-12-20 12:00"])
+    arq = dados / "Order.all.xlsx"
+    wb.save(arq)
+    pv = importacao.previa(arq)
+    assert pv["canal"] == "Shopee"
+    r = importacao.interpretar_previa(arq, pv["mapeamento"])
+    assert [x["pedido"] for x in r["itens"]] == ["261220AAAAAAA1"]
+    assert [x["pedido"] for x in r["pulados"]] == ["261220AAAAAAA2", "261220AAAAAAA3"]

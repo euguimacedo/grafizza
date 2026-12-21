@@ -299,8 +299,20 @@ def _qtd(txt) -> int:
         return 0
 
 
-def extrair_itens(caminho, mapeamento: dict, linha_cabecalho=None, guardar_bruto=False) -> list:
-    """Converte as linhas do arquivo em itens (uma linha = um item; um pedido pode ter várias)."""
+# Pedidos que não são para produzir (planilha exportada com "Todos" os pedidos): cancelados e não pagos.
+_STATUS_COLUNAS = ("status do pedido", "status", "estado do pedido", "order status", "situacao do pedido")
+_STATUS_PULAR = ("cancel", "nao pago", "aguardando pagamento", "unpaid", "devolvid", "reembolsad")
+
+
+def status_para_pular(texto) -> bool:
+    t = normalizar_texto(texto)
+    return any(x in t for x in _STATUS_PULAR)
+
+
+def extrair_itens(caminho, mapeamento: dict, linha_cabecalho=None, guardar_bruto=False, pulados=None) -> list:
+    """Converte as linhas do arquivo em itens (uma linha = um item; um pedido pode ter várias).
+
+    Linhas de pedido cancelado ou não pago ficam de fora (e vão para a lista "pulados", se for passada)."""
     faltando = [c for c in OBRIGATORIOS if not mapeamento.get(c)]
     if faltando:
         raise ValueError("Mapeie as colunas obrigatórias: " + ", ".join(CAMPOS[c] for c in faltando))
@@ -311,6 +323,7 @@ def extrair_itens(caminho, mapeamento: dict, linha_cabecalho=None, guardar_bruto
     # planilha do UpSeller: a coluna "Plataformas" diz de qual canal veio cada pedido (Shopee, TikTok...)
     col_plat = next((i for i, c in enumerate(cab) if normalizar_texto(c) in ("plataformas", "plataforma", "canal",
                                                                               "marketplace", "loja")), None)
+    col_status = next((i for i, c in enumerate(cab) if normalizar_texto(c) in _STATUS_COLUNAS), None)
     itens, ultimo_pedido = [], ""
 
     def val(l, campo):
@@ -330,6 +343,10 @@ def extrair_itens(caminho, mapeamento: dict, linha_cabecalho=None, guardar_bruto
             else:
                 continue
         ultimo_pedido = pedido
+        if col_status is not None and col_status < len(l) and status_para_pular(l[col_status]):
+            if pulados is not None and pedido not in [x[0] for x in pulados]:
+                pulados.append((pedido, str(l[col_status]).strip()))
+            continue
         itens.append({
             "id": uuid.uuid4().hex[:12],
             "linha": num,
@@ -353,7 +370,8 @@ def interpretar_previa(caminho, mapeamento: dict, linha_cabecalho=None, limite=3
     faltando = [CAMPOS[c] for c in OBRIGATORIOS if not mapeamento.get(c)]
     if faltando:
         return {"itens": [], "faltando": faltando, "total": 0}
-    itens = extrair_itens(caminho, mapeamento, linha_cabecalho, guardar_bruto=True)
+    pulados = []
+    itens = extrair_itens(caminho, mapeamento, linha_cabecalho, guardar_bruto=True, pulados=pulados)
     regras, cat = skus.listar(), skus.catalogo()
     out = []
     for it in itens[:limite]:
@@ -361,4 +379,5 @@ def interpretar_previa(caminho, mapeamento: dict, linha_cabecalho=None, limite=3
         out.append({k: it.get(k) for k in ("linha", "pedido", "sku", "variacao", "kits", "tamanho_mm", "formato",
                                             "unidades_kit", "unidades", "regra_status", "quantidade_texto",
                                             "data_pedido", "cliente", "valor")})
-    return {"itens": out, "faltando": [], "total": len(itens)}
+    return {"itens": out, "faltando": [], "total": len(itens),
+            "pulados": [{"pedido": a, "status": b} for a, b in pulados]}
