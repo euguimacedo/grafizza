@@ -185,11 +185,13 @@ def _etiquetas(c, g, fils, folha):
     xs = [p["x"] for l in fils for p in l]
     livre = (min(xs) - w / 2 - sang - 0.8) - MARGEM_IMPRESSORA_MM          # mm livres na margem esquerda
     tam_txt = f"{pdfgen.fmt_mm(w / 10)}x{pdfgen.fmt_mm(h / 10)}cm"
+    abrev = {"redondo": "Red.", "quadrado": "Quad."}.get(g.get("formato"), str(g.get("formato") or ""))
     fonte = pdfgen.FONTE_LEGENDA
     c.saveState()
     c.setFillColorRGB(0, 0, 0)
     for k, b in enumerate(folha["blocos"]):
-        texto = f"{b['pedido']} · Fil.{b['fileira_de']}-{b['fileira_ate']} · {tam_txt}"
+        texto = (f"ID Ped.: {b['pedido']}_{tam_txt}_{abrev}_{pdfgen.fmt_int(b.get('unidades_pedido') or 0)}un."
+                 f"_Fil.{b['fileira_de']}-{b['fileira_ate']}")             # mesmo padrão da mini legenda
         y_ini = gab.para_pdf(g, fils[b["fileira_de"] - 1][0]["x"], fils[b["fileira_de"] - 1][0]["y"])[1]
         y_fim = gab.para_pdf(g, fils[b["fileira_ate"] - 1][0]["x"], fils[b["fileira_ate"] - 1][0]["y"])[1]
         altura_bloco = abs(y_ini - y_fim) + h * mm - 4 * mm
