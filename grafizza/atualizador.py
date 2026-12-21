@@ -9,7 +9,9 @@ abre a versão atual normalmente.
 Só usa a biblioteca padrão do Python, para funcionar mesmo antes de instalar componentes.
 """
 import io
+import html
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -63,30 +65,73 @@ def _req(url, cfg, timeout=5):
     return urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=timeout)
 
 
-def ultima_versao(cfg) -> dict:
-    """Pergunta ao GitHub qual é a versão mais nova.
+def _baixar(url, timeout=10) -> bytes:
+    h = {"User-Agent": "Grafizza-atualizador", "Cache-Control": "no-cache", "Pragma": "no-cache"}
+    with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=timeout) as r:
+        return r.read()
 
-    O GitHub guarda essa resposta em cache por até 1 minuto; o parâmetro "_" (diferente a cada clique) pede
-    sempre a resposta fresca, senão o primeiro clique logo depois de uma publicação dizia "já está na versão
-    mais recente". A primeira conexão do dia às vezes demora: tenta de novo com mais tempo antes de desistir.
-    """
+
+def _ultima_pelo_git(cfg) -> dict:
+    """Versão mais nova pelo endereço do git (o mesmo que o "git clone" usa): não tem o limite de 60 consultas
+    por hora da API do GitHub. A mensagem e a data vêm do feed de commits (se ele falhar, fica sem elas)."""
+    repo, ramo = cfg["repositorio"], cfg["ramo"]
+    refs = _baixar(f"https://github.com/{repo}.git/info/refs?service=git-upload-pack&_={time.time_ns()}").decode("latin-1")
+    m = re.search(r"([0-9a-f]{40}) refs/heads/" + re.escape(ramo) + r"(?![\w/.-])", refs)
+    if not m:
+        raise ValueError(f"ramo {ramo} não encontrado")
+    sha, data, msg = m.group(1), "", ""
+    try:
+        feed = _baixar(f"https://github.com/{repo}/commits/{ramo}.atom?_={time.time_ns()}").decode("utf-8", "ignore")
+        for ent in re.findall(r"<entry>(.*?)</entry>", feed, re.S):
+            if sha in ent:
+                t = re.search(r"<title>(.*?)</title>", ent, re.S)
+                u = re.search(r"<updated>(.*?)</updated>", ent)
+                msg = html.unescape(t.group(1).strip()) if t else ""
+                data = u.group(1) if u else ""
+                break
+    except Exception as e:  # noqa: BLE001
+        _log(f"feed de commits indisponível ({e})")
+    return {"id": sha, "data": data, "mensagem": msg.splitlines()[0] if msg else ""}
+
+
+def _ultima_pela_api(cfg) -> dict:
     url = f"{cfg.get('api') or API}/repos/{cfg['repositorio']}/commits/{cfg['ramo']}?_={time.time_ns()}"
-    for tentativa, espera in enumerate((8, 20)):
-        try:
-            with _req(url, cfg, timeout=espera) as r:
-                d = json.loads(r.read().decode())
-            break
-        except Exception as e:  # noqa: BLE001
-            if tentativa == 1:
-                raise
-            _log(f"primeira tentativa falhou ({e}); tentando de novo")
-            time.sleep(1)
+    with _req(url, cfg, timeout=10) as r:
+        d = json.loads(r.read().decode())
     return {"id": d["sha"], "data": d["commit"]["committer"]["date"],
             "mensagem": d["commit"]["message"].splitlines()[0]}
 
 
+def ultima_versao(cfg) -> dict:
+    """Pergunta ao GitHub qual é a versão mais nova.
+
+    Repositório público: pelo endereço do git (sem limite de consultas e sem cache). Se falhar, tenta a API.
+    Repositório privado (com token): pela API. A primeira conexão do dia às vezes demora: tenta de novo.
+    """
+    jeitos = [_ultima_pela_api] if cfg.get("token") or cfg.get("api") else [_ultima_pelo_git, _ultima_pela_api]
+    erro = None
+    for jeito in jeitos:
+        for tentativa in range(2):
+            try:
+                return jeito(cfg)
+            except Exception as e:  # noqa: BLE001
+                erro = e
+                _log(f"{jeito.__name__}: tentativa {tentativa + 1} falhou ({e})")
+                if "403" in str(e) or "429" in str(e):
+                    break                      # limite de consultas: tentar de novo agora não adianta
+                time.sleep(1)
+    if erro is not None and ("403" in str(erro) or "rate limit" in str(erro).lower()):
+        raise RuntimeError("o GitHub limitou as consultas por alguns minutos; tente de novo daqui a pouco") from erro
+    raise erro
+
+
 def baixar_pacote(cfg, versao_id) -> bytes:
-    with _req(f"{cfg.get('api') or API}/repos/{cfg['repositorio']}/zipball/{versao_id}", cfg, timeout=60) as r:
+    if not cfg.get("token") and not cfg.get("api"):
+        try:   # download direto do arquivo .zip (também sem o limite da API)
+            return _baixar(f"https://codeload.github.com/{cfg['repositorio']}/zip/{versao_id}", timeout=120)
+        except Exception as e:  # noqa: BLE001
+            _log(f"download direto falhou ({e}); tentando pela API")
+    with _req(f"{cfg.get('api') or API}/repos/{cfg['repositorio']}/zipball/{versao_id}", cfg, timeout=120) as r:
         return r.read()
 
 
