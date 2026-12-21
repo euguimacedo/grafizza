@@ -1,0 +1,53 @@
+"""Folha compartilhada (modo separado): pedidos do mesmo molde dividem a folha por fileiras inteiras."""
+from pathlib import Path
+
+from pypdf import PdfReader
+
+from conftest import confirmar_arte, fazer_imagem, item
+from pdfinspect import colocacoes_imagens
+
+
+def test_dois_pedidos_de_100_no_4x4_cabem_em_3_folhas(dados):
+    from grafizza import compartilhada as C
+    from grafizza import lote as L
+    a1 = fazer_imagem(dados / "artes" / "A.png", cor=(255, 0, 0))
+    a2 = fazer_imagem(dados / "artes" / "B.png", cor=(0, 0, 255))
+    i1, i2 = item("PEDA", sku="ADV40Q100", kits=1), item("PEDB", sku="ADV40Q100", kits=1)   # 100 + 100
+    confirmar_arte(i1, a1)
+    confirmar_arte(i2, a2)
+    lote = L.criar([i1, i2], nome="comp")
+    p = C.planejar(lote)
+    grp = p["grupos"][0]
+    assert grp["por_fileira"] == [7] * 10
+    assert (p["folhas_normal"], p["folhas"]) == (4, 3)
+    tipos = [f["tipo"] for f in grp["folhas"]]
+    assert tipos == ["inteira", "inteira", "compartilhada"]
+    comp = grp["folhas"][2]["blocos"]
+    # 30 de cada um = 5 fileiras (35 adesivos, 5 de brinde); um cliente nunca fica dividido entre folhas
+    assert [(b["pedido"], b["fileira_de"], b["fileira_ate"], b["adesivos"], b["brinde"]) for b in comp] == \
+        [("PEDA", 1, 5, 35, 5), ("PEDB", 6, 10, 35, 5)]
+    r = C.gerar(lote["id"])
+    pdf = next(Path(r["pasta"]).rglob("COMPARTILHADA_*.pdf"))
+    leitor = PdfReader(str(pdf))
+    assert len(leitor.pages) == 3
+    assert len(colocacoes_imagens(leitor.pages[2])) == 70
+    assert (Path(r["pasta"]) / "lista_compartilhada.pdf").exists()
+    assert r["pasta"].endswith("-compartilhada")
+    # a geração normal continua a mesma (nada muda fora do modo compartilhado)
+    assert L.carregar(lote["id"])["geracoes"][-1]["compartilhada"] is True
+
+
+def test_sobras_empacotadas_sem_dividir_cliente(dados):
+    from grafizza import compartilhada as C
+    from grafizza import lote as L
+    its = []
+    for n, kits in (("P1", 1), ("P2", 1), ("P3", 1)):      # 3 × 50 (kit ADV40Q = 50): 8 fileiras cada
+        it = item(n, sku="ADV40Q", kits=kits)
+        confirmar_arte(it, fazer_imagem(dados / "artes" / f"{n}.png"))
+        its.append(it)
+    lote = L.criar(its)
+    p = C.planejar(lote)
+    grp = p["grupos"][0]
+    # 8 + 8 + 8 fileiras não cabem juntas em 10: cada pedido fica inteiro na sua folha
+    assert all(len({b["pedido"] for b in f["blocos"]}) == 1 for f in grp["folhas"])
+    assert p["folhas"] == 3

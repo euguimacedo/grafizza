@@ -1,0 +1,258 @@
+"""Folha compartilhada (modo separado, em teste): pedidos do MESMO molde dividem a folha SRA3 por fileiras inteiras.
+
+Não mexe na geração normal: tem o seu próprio plano, os seus PDFs e a sua pasta ("...-compartilhada").
+
+Regras:
+- Pedido grande usa folhas inteiras só dele; só o que sobra (menos de uma folha) vai para a folha compartilhada.
+- Cada pedido ocupa fileiras inteiras e seguidas, sempre dentro de UMA folha (um cliente nunca fica dividido
+  entre duas folhas compartilhadas). O que passar do pedido na última fileira dele vai de brinde.
+- Fileiras que sobram no fim de uma folha compartilhada vão de brinde para o último pedido da folha.
+- Na folha, uma linha tracejada fina (só impressa, a plotter não corta) mostra onde separar os clientes,
+  e a mini legenda diz as fileiras de cada pedido.
+"""
+import datetime as _dt
+import math
+import re
+
+from reportlab.lib.units import mm
+from reportlab.pdfgen import canvas as rl_canvas
+
+from . import artes, config, gabaritos as gab, paginacao, pdfgen, registro, store
+
+
+def fileiras(g) -> list:
+    """Posições do molde agrupadas em fileiras, de cima para baixo (cada fileira da esquerda para a direita)."""
+    pos = list(g.get("posicoes") or [])
+    if not pos:
+        return []
+    alto = g["pagina"]["altura_mm"]
+    topo = (lambda p: p["y"]) if g.get("origem") == "superior_esquerdo" else (lambda p: alto - p["y"])
+    tol = max(1.0, float(g["corte_mm"]["altura"]) * 0.3)
+    linhas = []
+    for p in sorted(pos, key=topo):
+        if linhas and abs(topo(p) - topo(linhas[-1][0])) <= tol:
+            linhas[-1].append(p)
+        else:
+            linhas.append([p])
+    return [sorted(l, key=lambda p: p["x"]) for l in linhas]
+
+
+def _fileiras_para(qtd, fils, inicio=0) -> int:
+    """Quantas fileiras (a partir de 'inicio') são precisas para 'qtd' adesivos."""
+    n, soma = 0, 0
+    while soma < qtd and inicio + n < len(fils):
+        soma += len(fils[inicio + n])
+        n += 1
+    return n
+
+
+def _elegivel(lote, it, todos):
+    """Pedido que pode entrar: arte pronta e molde cheio; a única pendência aceita é a da 'última folha'."""
+    from . import lote as L
+    a = L.analisar_item(lote, it, todos)
+    pend = [p for p in a["pendencias"] if not p.startswith("Última folha")]
+    g = paginacao.escolher_gabarito(it, todos)
+    if pend or g is None or not it.get("unidades") or g.get("tipo", "cheia") != "cheia":
+        return None, a
+    return g, a
+
+
+def planejar(lote) -> dict:
+    from . import lote as L
+    todos = gab.listar()
+    grupos, ignorados = {}, []
+    for it in lote["itens"]:
+        g, a = _elegivel(lote, it, todos)
+        if g is None:
+            ignorados.append({"pedido": it["pedido"], "motivo": "; ".join(a["pendencias"]) or "sem molde ou quantidade"})
+            continue
+        grupos.setdefault(g["id"], {"g": g, "itens": []})["itens"].append((it, a))
+    saida = []
+    ordem = sorted(grupos.values(), key=lambda x: gab.ordem_lista(x["g"]))
+    for grp in ordem:
+        g = grp["g"]
+        fils = fileiras(g)
+        C, R = gab.capacidade(g), len(fils)
+        folhas, restos, normal = [], [], 0
+        for it, a in sorted(grp["itens"], key=lambda x: x[0]["pedido"]):
+            u = int(it["unidades"])
+            normal += math.ceil(u / C)          # como seria no modo normal (folha cheia, sobras de brinde)
+            cheias, resto = divmod(u, C)
+            for _ in range(cheias):
+                folhas.append({"tipo": "inteira", "blocos": [_bloco(it, 0, R - 1, C, None)]})
+            if resto:
+                restos.append((it, resto, _fileiras_para(resto, fils)))
+        # empacota as sobras: maior primeiro, cada pedido inteiro dentro de uma folha (first-fit)
+        compart = []
+        for it, resto, nfil in sorted(restos, key=lambda r: (-r[2], r[0]["pedido"])):
+            alvo = next((f for f in compart if f["livres"] >= nfil), None)
+            if alvo is None:
+                alvo = {"livres": R, "blocos": []}
+                compart.append(alvo)
+            de = R - alvo["livres"]
+            alvo["blocos"].append({"item": it, "de": de, "ate": de + nfil - 1, "pedidas": resto})
+            alvo["livres"] -= nfil
+        for f in compart:
+            if f["livres"]:                      # fileiras que sobraram: brinde para o último pedido da folha
+                f["blocos"][-1]["ate"] = R - 1
+            folhas.append({"tipo": "compartilhada" if len(f["blocos"]) > 1 else "sobra", "blocos": [
+                _bloco(b["item"], b["de"], b["ate"], sum(len(fils[i]) for i in range(b["de"], b["ate"] + 1)), b["pedidas"])
+                for b in f["blocos"]]})
+        saida.append({
+            "gabarito_id": g["id"], "gabarito": g["nome"], "plt": g.get("plt"), "status": g.get("status"),
+            "tamanho_mm": g["corte_mm"]["largura"], "formato": g.get("formato"),
+            "por_fileira": [len(f) for f in fils], "n_fileiras": R, "capacidade": C,
+            "folhas": folhas, "n_folhas": len(folhas), "n_folhas_normal": normal,
+            "pedidos": len(grp["itens"]),
+        })
+    return {"grupos": saida, "ignorados": ignorados,
+            "folhas": sum(x["n_folhas"] for x in saida), "folhas_normal": sum(x["n_folhas_normal"] for x in saida)}
+
+
+def _bloco(it, de, ate, adesivos, pedidas):
+    return {"item_id": it["id"], "pedido": it["pedido"], "cliente": it.get("cliente", ""), "canal": it.get("canal", ""),
+            "fileira_de": de + 1, "fileira_ate": ate + 1, "adesivos": adesivos,
+            "pedidas": pedidas if pedidas is not None else adesivos, "unidades_pedido": it.get("unidades"),
+            "brinde": max(0, adesivos - (pedidas if pedidas is not None else adesivos))}
+
+
+def _legenda(folha, n, total, g) -> str:
+    tam = f"{pdfgen.fmt_mm(g['corte_mm']['largura'] / 10)}x{pdfgen.fmt_mm(g['corte_mm']['altura'] / 10)}cm"
+    if folha["tipo"] == "inteira":
+        b = folha["blocos"][0]
+        return f">F{n:02d}/{total:02d} {b['pedido']}_{tam}_{b['unidades_pedido']}un.<"
+    partes = [f"Fil.{b['fileira_de']}-{b['fileira_ate']}: {b['pedido']}" for b in folha["blocos"]]
+    return f">F{n:02d}/{total:02d} {tam} · " + " | ".join(partes) + "<"
+
+
+def _separadores(c, g, fils, folha):
+    """Linha tracejada fina entre um cliente e outro (só impressão: a plotter não corta)."""
+    if len(folha["blocos"]) < 2:
+        return
+    xs = [p["x"] for l in fils for p in l]
+    x0 = (min(xs) - g["corte_mm"]["largura"] / 2) * mm
+    x1 = (max(xs) + g["corte_mm"]["largura"] / 2) * mm
+    c.saveState()
+    c.setStrokeColorRGB(0.2, 0.2, 0.2)
+    c.setLineWidth(0.7)
+    c.setDash(3, 2)
+    for b in folha["blocos"][:-1]:
+        de, ate = fils[b["fileira_ate"] - 1], fils[b["fileira_ate"]]       # última fileira dele e a primeira do próximo
+        y_a = gab.para_pdf(g, de[0]["x"], de[0]["y"])[1]
+        y_b = gab.para_pdf(g, ate[0]["x"], ate[0]["y"])[1]
+        y = (y_a + y_b) / 2                       # no meio do espaço entre as duas fileiras
+        c.line(x0, y, x1, y)
+    c.restoreState()
+
+
+def _gerar_pdf_grupo(lote, grp, destino):
+    from pypdf import PdfReader, PdfWriter, Transformation
+    g = gab.carregar(grp["gabarito_id"])
+    fils = fileiras(g)
+    itens = {it["id"]: it for it in lote["itens"]}
+    W, H = g["pagina"]["largura_mm"] * mm, g["pagina"]["altura_mm"] * mm
+    tmp = destino.with_suffix(".camada.pdf")
+    c = rl_canvas.Canvas(str(tmp), pageCompression=1)
+    total = len(grp["folhas"])
+    cache = {}
+    for n, folha in enumerate(grp["folhas"], start=1):
+        c.setPageSize((W, H))
+        for b in folha["blocos"]:
+            it = itens[b["item_id"]]
+            cam = it["arte"]["caminho"]
+            if cam not in cache:
+                cache[cam] = artes.abrir_info(cam)
+            pos = [p for i in range(b["fileira_de"] - 1, b["fileira_ate"]) for p in fils[i]]
+            pdfgen.desenhar_bloco(c, g, pos, it, cam, cache[cam], pdfgen.ajuste_padrao(it))
+        _separadores(c, g, fils, folha)
+        pdfgen.desenhar_legenda(c, g, _legenda(folha, n, total, g))
+        c.showPage()
+    c.save()
+    over = PdfReader(str(tmp))
+    w = PdfWriter()
+    bp = gab.caminho_base(g)
+    base = gab.pagina_base(bp) if bp else None
+    for k, folha in enumerate(grp["folhas"]):
+        pagina = w.add_blank_page(width=W, height=H)
+        camadas = [over.pages[k]] if base is None else (
+            [over.pages[k], base] if g.get("camada_base", "acima") == "acima" else [base, over.pages[k]])
+        for cam in camadas:
+            llx, lly = float(cam.mediabox.left), float(cam.mediabox.bottom)
+            if llx or lly:
+                pagina.merge_transformed_page(cam, Transformation().translate(-llx, -lly))
+            else:
+                pagina.merge_page(cam)
+        pagina.compress_content_streams()
+        quem = " + ".join(b["pedido"] for b in folha["blocos"])
+        w.add_outline_item(title=f"Folha {k + 1:02d}/{total:02d} — {quem}", page_number=k)
+    w.add_metadata({"/Title": f"Folha compartilhada — {grp['gabarito']}", "/Creator": "Grafizza — Produção de Adesivos"})
+    with open(destino, "wb") as fh:
+        w.write(fh)
+    tmp.unlink(missing_ok=True)
+
+
+def _lista_pdf(caminho, plano, lote):
+    """Lista para separar: em cada folha, as fileiras de cada pedido."""
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+    est = getSampleStyleSheet()
+    doc = SimpleDocTemplate(str(caminho), pagesize=landscape(A4), leftMargin=24, rightMargin=24, topMargin=24, bottomMargin=24,
+                            title=f"Folha compartilhada — {lote['nome']}")
+    hist = [Paragraph(f"<b>Folha compartilhada</b> — {lote['nome']}", est["Title"]),
+            Paragraph(f"{plano['folhas']} folhas (no modo normal seriam {plano['folhas_normal']}). "
+                      "Corte cada folha com o PLT do molde e separe os clientes na linha tracejada.", est["Normal"]),
+            Spacer(1, 10)]
+    for grp in plano["grupos"]:
+        hist.append(Paragraph(f"<b>{grp['gabarito']}</b> · PLT <b>{grp['plt']}</b> · {grp['n_folhas']} folhas", est["Heading3"]))
+        dados = [["Folha", "Fileiras", "Pedido", "Cliente", "Canal", "Pedido (un.)", "Nesta folha", "Brinde"]]
+        for n, f in enumerate(grp["folhas"], start=1):
+            for b in f["blocos"]:
+                dados.append([f"{n:02d}/{grp['n_folhas']:02d}", f"{b['fileira_de']}–{b['fileira_ate']}", b["pedido"],
+                              b["cliente"] or "", b["canal"] or "", b["unidades_pedido"] or "", b["adesivos"], b["brinde"]])
+        t = Table(dados, repeatRows=1, colWidths=[50, 60, 150, 130, 110, 70, 70, 50])
+        t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#16181c")),
+                               ("TEXTCOLOR", (0, 0), (-1, 0), colors.white), ("FONTSIZE", (0, 0), (-1, -1), 9),
+                               ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#cccccc")),
+                               ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f2fbfa")])]))
+        hist += [t, Spacer(1, 12)]
+    doc.build(hist)
+
+
+def gerar(lote_id) -> dict:
+    from . import lote as L
+    lote = L.carregar(lote_id)
+    plano = planejar(lote)
+    if not plano["grupos"]:
+        raise ValueError("Nenhum pedido pronto para a folha compartilhada.")
+    agora = _dt.datetime.now()
+    pasta = config.pasta_saida() / L._limpar(lote["nome"]) / (agora.strftime("%Y%m%d-%H%M%S") + "-compartilhada")
+    pasta.mkdir(parents=True)
+    pdfs, linhas = [], []
+    for n, grp in enumerate(plano["grupos"], start=1):
+        nome_grupo = f"{n} - {pdfgen.fmt_mm(grp['tamanho_mm'] / 10)}x{pdfgen.fmt_mm(grp['tamanho_mm'] / 10)}cm {str(grp['formato']).capitalize()} - {grp['plt']}"
+        sub = re.sub(r'[<>:"/\\|?*]+', "-", nome_grupo)
+        (pasta / sub).mkdir(exist_ok=True)
+        arq = f"COMPARTILHADA_{pdfgen.fmt_mm(grp['tamanho_mm'] / 10)}x{pdfgen.fmt_mm(grp['tamanho_mm'] / 10)}cm_{str(grp['formato']).capitalize()}_{grp['pedidos']}pedidos.pdf"
+        _gerar_pdf_grupo(lote, grp, pasta / sub / arq)
+        pdfs.append({"pdf": f"{sub}/{arq}", "grupo": nome_grupo, "folhas": grp["n_folhas"],
+                     "folhas_normal": grp["n_folhas_normal"], "plt": grp["plt"]})
+        # linhas no formato do registro (uma por PDF): folhas e adesivos impressos
+        linhas.append({"pdf": f"{sub}/{arq}", "folhas_total": grp["n_folhas"],
+                       "qtd_impressa": grp["n_folhas"] * grp["capacidade"], "pedido": "",
+                       "pedidos": sorted({b["pedido"] for f in grp["folhas"] for b in f["blocos"]})})
+    _lista_pdf(pasta / "lista_compartilhada.pdf", plano, lote)
+    resultado = {"pasta": str(pasta), "data": agora.isoformat(timespec="seconds"), "gerados": len(pdfs),
+                 "compartilhada": True, "pdfs": pdfs, "plano": plano, "linhas": linhas}
+    store.gravar_json(pasta / "resumo.json", resultado)
+    lote = L.carregar(lote_id)
+    folhas = plano["folhas"]
+    lote.setdefault("geracoes", []).append({"pasta": resultado["pasta"], "data": resultado["data"], "gerados": len(pdfs),
+                                            "folhas": folhas, "compartilhada": True})
+    L.salvar(lote)
+    pedidos = sorted({p for l in linhas for p in l["pedidos"]})
+    registro.registrar("geracao", lote=lote["nome"], lote_id=lote["id"], pasta=resultado["pasta"], pdfs=len(pdfs),
+                       pedidos=pedidos, folhas=folhas, adesivos=sum(l["qtd_impressa"] for l in linhas),
+                       compartilhada=True)
+    return resultado

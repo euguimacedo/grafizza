@@ -437,6 +437,23 @@ def gerar(lid):
     return jsonify({"tarefa": tid})
 
 
+@app.get("/api/lotes/<lid>/compartilhada")
+def compartilhada_plano(lid):
+    """Folha compartilhada (modo separado): como os pedidos dividiriam as folhas."""
+    from . import compartilhada
+    return jsonify(compartilhada.planejar(_lote(lid)))
+
+
+@app.post("/api/lotes/<lid>/compartilhada/gerar")
+def compartilhada_gerar(lid):
+    from . import compartilhada
+    _lote(lid)
+    try:
+        return jsonify(compartilhada.gerar(lid))
+    except ValueError as e:
+        return jsonify({"erro": str(e)}), 400
+
+
 @app.post("/api/lotes/<lid>/itens/<iid>/reimprimir")
 def reimprimir(lid, iid):
     """Reposição de folha(s) de um pedido: PDF só com essas folhas, marcadas com -R."""

@@ -675,8 +675,68 @@ $("#btn-concluir-lote").addEventListener("click", async () => {
     if (r) { LOTES.lista = r; renderLotes(); setLote(await api(`/api/lotes/${l.id}`)); abrirAba("gerar"); }
   });
 });
+/* ------------------------------------------------------------------ folha compartilhada (modo separado) */
+const COMP = { aberto: false, plano: null };
+const CORES_COMP = ["#00d1c1", "#ff9f43", "#7c6cff", "#ff5c8a", "#3fb950", "#f2c94c", "#4aa3ff", "#c06cff"];
+$("#btn-comp").addEventListener("click", () => { COMP.aberto = !COMP.aberto; renderComp(); });
+async function renderComp() {
+  const area = $("#comp-area");
+  $("#btn-comp").textContent = COMP.aberto ? "Fechar" : "🧩 Abrir folha compartilhada";
+  area.hidden = !COMP.aberto;
+  if (!COMP.aberto || !S.lote) return;
+  area.innerHTML = `<p class="dica">Calculando…</p>`;
+  const p = await tenta(() => api(`/api/lotes/${S.lote.id}/compartilhada`));
+  if (!p) return;
+  COMP.plano = p;
+  const cor = {}; let k = 0;
+  p.grupos.forEach((g) => g.folhas.forEach((f) => f.blocos.forEach((b) => { if (!(b.pedido in cor)) cor[b.pedido] = CORES_COMP[k++ % CORES_COMP.length]; })));
+  const economia = p.folhas_normal - p.folhas;
+  const folhaHtml = (g, f, n) => `<div class="comp-folha"><div class="comp-folha-tit">Folha ${n}/${g.n_folhas}${f.tipo === "compartilhada" ? " · <b>compartilhada</b>" : f.tipo === "inteira" ? " · inteira" : " · só um pedido"}</div>
+    <div class="comp-desenho" style="grid-template-rows:repeat(${g.n_fileiras},1fr)">${f.blocos.map((b) => `<div class="comp-bloco" style="grid-row:${b.fileira_de}/${b.fileira_ate + 1};background:${cor[b.pedido]}" title="Pedido ${esc(b.pedido)}"></div>`).join("")}</div>
+    <ul class="comp-quem">${f.blocos.map((b) => `<li><i style="background:${cor[b.pedido]}"></i>${f.tipo === "inteira" ? "Folha inteira" : `Fileiras <b>${b.fileira_de}–${b.fileira_ate}</b>`} · ${esc(b.pedido)}${b.cliente ? ` <small>(${esc(b.cliente)})</small>` : ""}<br><small>${fmt(b.adesivos)} adesivos${b.brinde ? ` · ${b.brinde} de brinde` : ""}</small></li>`).join("")}</ul></div>`;
+  area.innerHTML = !p.grupos.length ? `<p class="dica">Nenhum pedido pronto para a folha compartilhada. Termine a etapa <b>Conferir</b>.</p>` : `
+    <div class="numeros comp-num">
+      <div class="numero"><b>${p.folhas_normal}</b><span>folhas no modo normal</span></div>
+      <div class="numero destaque-turq"><b>${p.folhas}</b><span>folhas com a compartilhada</span></div>
+      <div class="numero ${economia > 0 ? "destaque-turq" : ""}"><b>${economia > 0 ? economia : "0"}</b><span>${economia > 0 ? (economia === 1 ? "folha economizada" : "folhas economizadas") : "nada a economizar neste lote"}</span></div>
+    </div>
+    <details class="comp-como" open><summary><b>Como funciona</b></summary><ol>
+      <li><b>Pedido grande</b> usa folhas inteiras só dele; só o que sobra vai para a folha compartilhada.</li>
+      <li>Cada pedido ocupa <b>fileiras inteiras e seguidas</b>, sempre numa folha só (um cliente nunca fica dividido entre duas folhas).</li>
+      <li>Na folha sai uma <b>linha tracejada fina</b> entre um cliente e outro (só impressa: a plotter não corta). A mini legenda diz as fileiras de cada pedido.</li>
+      <li>Imprima e corte <b>igual ao normal</b> (mesmo molde e mesmo PLT). Depois do corte, separe a folha na linha tracejada e confira pela <b>lista da folha compartilhada</b>.</li>
+      <li>O que passar do pedido vai de <b>brinde</b>, como hoje. Os PDFs saem numa pasta própria (<b>…-compartilhada</b>): a geração normal continua igual.</li></ol></details>
+    ${p.grupos.map((g) => `<div class="comp-grupo"><div class="grupo-fila-cab"><b>${esc(g.gabarito)}</b><span class="corte-info">${esc(g.plt || "")}</span>
+      <span>${g.n_folhas} ${g.n_folhas === 1 ? "folha" : "folhas"} <small>(normal: ${g.n_folhas_normal})</small> · ${g.por_fileira[0]} por fileira, ${g.n_fileiras} fileiras</span></div>
+      <div class="comp-folhas">${g.folhas.map((f, i) => folhaHtml(g, f, i + 1)).join("")}</div></div>`).join("")}
+    ${p.ignorados.length ? `<p class="dica">⏭ Fora da folha compartilhada (ainda não prontos): ${p.ignorados.map((x) => esc(x.pedido)).join(", ")}</p>` : ""}
+    <div class="linha" style="margin-top:12px"><button id="btn-comp-gerar" class="primario grande">🧩 Gerar PDFs da folha compartilhada</button></div>
+    <div id="comp-resultado"></div>`;
+  const bg = $("#btn-comp-gerar"); if (bg) bg.addEventListener("click", gerarComp);
+}
+async function gerarComp() {
+  const b = $("#btn-comp-gerar"); b.disabled = true; b.textContent = "Gerando…";
+  const r = await tenta(() => api(`/api/lotes/${S.lote.id}/compartilhada/gerar`, { method: "POST" }));
+  b.disabled = false; b.textContent = "🧩 Gerar PDFs da folha compartilhada";
+  if (!r) return;
+  const cam = (n) => r.pasta + (r.pasta.includes("\\") ? "\\" : "/") + n;
+  const arq = (n) => `/api/arquivo?caminho=${encodeURIComponent(cam(n))}`;
+  $("#comp-resultado").innerHTML = `<div class="sucesso"><h2>✓ Pronto! ${plural(r.gerados, "PDF da folha compartilhada", "PDFs da folha compartilhada")}</h2>
+    <p>Imprima a <b>100% (tamanho real)</b> e corte com o PLT de cada pasta, igual ao normal. Depois separe os clientes na linha tracejada, conferindo pela lista.</p>
+    <p class="caminho">📁 <code>${esc(r.pasta)}</code></p>
+    <ul class="lista-simples">${r.pdfs.map((x) => `<li><div style="flex:1"><b>${esc(x.grupo)}</b> · ${x.folhas} folhas <small>(normal: ${x.folhas_normal})</small></div>
+      <a href="${arq(x.pdf)}" target="_blank" data-pdf="${esc(cam(x.pdf))}"><button class="mini">Abrir PDF</button></a></li>`).join("")}</ul>
+    <div class="linha"><button class="primario" data-abrir-comp>📁 Abrir a pasta</button>
+      <a href="${arq("lista_compartilhada.pdf")}" target="_blank" data-pdf="${esc(cam("lista_compartilhada.pdf"))}"><button>Lista da folha compartilhada</button></a></div></div>`;
+  $("#comp-resultado [data-abrir-comp]").addEventListener("click", () => abrirPasta(r.pasta));
+  aviso("✓ PDFs da folha compartilhada gerados.", false, 6000);
+  S.lote.geracoes = (S.lote.geracoes || []).concat([{ pasta: r.pasta, data: r.data, gerados: r.gerados, compartilhada: true }]);
+  const hist = $("#historico"); if (hist) renderGerarHistorico();
+}
 function renderGerar() {
   $("#btn-concluir-lote").hidden = !S.lote;
+  $("#comp-caixa").hidden = !S.lote;
+  if (COMP.aberto) renderComp();
   const el = $("#resumo-gerar"); if (!S.lote) { el.innerHTML = ""; $("#historico").innerHTML = ""; return; }
   const prontos = S.lote.itens.filter((i) => i.pronto), pend = S.lote.itens.filter((i) => !i.pronto);
   const folhas = prontos.reduce((t, i) => t + (i.plano ? i.plano.n_folhas : 0), 0);
@@ -702,8 +762,11 @@ function renderGerar() {
     </div>` : `<div class="cartao vazio">Nenhum pedido pronto ainda.<br>Termine a etapa <b>Conferir</b> para liberar a impressão.</div>`;
   const bg = $("#btn-gerar"); if (bg) bg.addEventListener("click", gerarLote);
   ligarReimprimir(el);
+  renderGerarHistorico();
+}
+function renderGerarHistorico() {
   const hist = (S.lote.geracoes || []).slice().reverse();
-  $("#historico").innerHTML = hist.length ? `<ul class="lista-simples">${hist.map((g) => `<li><div style="flex:1"><b>${esc(new Date(g.data).toLocaleString("pt-BR"))}</b> · ${g.reposicao ? `🔁 reposição · ${esc(g.reposicao)}` : plural(g.gerados, "PDF", "PDFs")}</div><button class="mini" data-abrir="${esc(g.pasta)}">Abrir pasta</button><button class="mini perigo" data-apagar="${esc(g.pasta)}" data-quando="${esc(new Date(g.data).toLocaleString("pt-BR"))}">Apagar</button></li>`).join("")}</ul>` : `<p class="dica">Nenhuma ainda.</p>`;
+  $("#historico").innerHTML = hist.length ? `<ul class="lista-simples">${hist.map((g) => `<li><div style="flex:1"><b>${esc(new Date(g.data).toLocaleString("pt-BR"))}</b> · ${g.reposicao ? `🔁 reposição · ${esc(g.reposicao)}` : g.compartilhada ? `🧩 folha compartilhada · ${plural(g.gerados, "PDF", "PDFs")}` : plural(g.gerados, "PDF", "PDFs")}</div><button class="mini" data-abrir="${esc(g.pasta)}">Abrir pasta</button><button class="mini perigo" data-apagar="${esc(g.pasta)}" data-quando="${esc(new Date(g.data).toLocaleString("pt-BR"))}">Apagar</button></li>`).join("")}</ul>` : `<p class="dica">Nenhuma ainda.</p>`;
   $$("#historico [data-abrir]").forEach((b) => b.addEventListener("click", () => abrirPasta(b.dataset.abrir)));
   $$("#historico [data-apagar]").forEach((b) => b.addEventListener("click", () => apagarGeracao(b.dataset.apagar, b.dataset.quando)));
 }

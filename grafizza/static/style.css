@@ -497,3 +497,19 @@ body.escuro #btn-assistente { background: var(--turq); color: #16181c; border-co
 /* Concluir lote na tela de imprimir */
 #aba-gerar .titulo-etapa { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 #btn-concluir-lote { border: 2px solid var(--turq); background: var(--turq); color: #16181c; padding: 10px 18px; font-weight: 800; border-radius: 12px; white-space: nowrap; }
+
+/* folha compartilhada (modo separado) */
+.comp-caixa { border: 2px dashed var(--turq-borda, #7ee8dd); }
+.comp-cab { display: flex; justify-content: space-between; align-items: center; gap: 16px; } .comp-cab h3 { margin: 0 0 4px; }
+.comp-botao { border: 2px solid var(--turq); background: transparent; font-weight: 800; padding: 10px 16px; border-radius: 12px; white-space: nowrap; }
+#comp-area { margin-top: 14px; }
+.comp-num { margin-bottom: 12px; }
+.comp-como { margin: 6px 0 14px; } .comp-como ol { margin: 8px 0 0; padding-left: 20px; } .comp-como li { margin: 4px 0; font-size: 14px; }
+.comp-grupo { border: 1px solid var(--linha); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; }
+.comp-folhas { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px; }
+.comp-folha { width: 210px; }
+.comp-folha-tit { font-size: 13px; margin-bottom: 4px; color: var(--suave); }
+.comp-desenho { display: grid; height: 160px; width: 116px; border: 1px solid var(--linha); border-radius: 6px; padding: 4px; gap: 2px; background: repeating-linear-gradient(to bottom, transparent 0 14px, rgba(127,127,127,.08) 14px 16px); }
+.comp-bloco { grid-column: 1; border-radius: 3px; opacity: .9; }
+.comp-quem { list-style: none; padding: 0; margin: 6px 0 0; font-size: 12.5px; } .comp-quem li { margin: 4px 0; }
+.comp-quem i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: middle; }
