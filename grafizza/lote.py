@@ -110,7 +110,13 @@ def criar(itens, nome=None, origem=None, mapeamento=None) -> dict:
         it.setdefault("gabarito_id", None)
         skus.resolver_item(it, regras, cat)
         lote["itens"].append(it)
-    return salvar(lote)
+    lote = salvar(lote)
+    try:
+        from . import clientes
+        clientes.registrar_lote(lote)          # histórico de quem já comprou (para avisar quem voltou)
+    except Exception:  # noqa: BLE001
+        pass
+    return lote
 
 
 def importar_arquivo(caminho, mapeamento, linha_cabecalho=None, nome=None) -> dict:
@@ -245,6 +251,11 @@ def analisar(lote) -> dict:
         prontos += a["pronto"]
         out["itens"].append({**it, **a, "itens_no_pedido": por_pedido[it["pedido"]]})
     out["resumo"] = {"itens": len(lote["itens"]), "prontos": prontos, "pendentes": len(lote["itens"]) - prontos}
+    try:
+        from . import clientes
+        clientes.anotar(out["itens"])
+    except Exception:  # noqa: BLE001
+        pass
     return out
 
 

@@ -378,6 +378,6 @@ def interpretar_previa(caminho, mapeamento: dict, linha_cabecalho=None, limite=3
         skus.resolver_item(it, regras, cat)
         out.append({k: it.get(k) for k in ("linha", "pedido", "sku", "variacao", "kits", "tamanho_mm", "formato",
                                             "unidades_kit", "unidades", "regra_status", "quantidade_texto",
-                                            "data_pedido", "cliente", "valor")})
+                                            "data_pedido", "cliente", "valor", "plataforma")})
     return {"itens": out, "faltando": [], "total": len(itens),
             "pulados": [{"pedido": a, "status": b} for a, b in pulados]}

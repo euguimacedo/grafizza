@@ -96,10 +96,22 @@ function fmtValor(v) {
   const n = parseFloat(t);
   return isNaN(n) ? String(v) : n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
+/* Cliente que voltou a comprar: nome em verde + selo "🔁 2ª compra · Shopee" (passando o mouse: compras anteriores) */
+function nomeCliente(i) {
+  const r = i.recompra;
+  if (!r) return `👤 ${esc(i.cliente)}`;
+  const ant = r.anteriores.map((a) => `• Pedido ${a.pedido}${a.data ? " · " + fmtData(a.data) : ""}${a.lote ? " · lote " + a.lote : ""}`).join("\n");
+  return `<span class="cliente-volta" title="${esc(`Já comprou ${r.vez - 1} ${r.vez - 1 === 1 ? "vez" : "vezes"} antes na ${r.plataforma}:\n${ant}`)}">👤 ${esc(i.cliente)} <b class="selo-volta">🔁 ${r.vez}ª compra · ${esc(r.plataforma)}</b></span>`;
+}
+function avisoRecompras(itens) {
+  const vistos = new Set(), voltas = [];
+  itens.forEach((i) => { if (i.recompra && !vistos.has(i.cliente + i.canal)) { vistos.add(i.cliente + i.canal); voltas.push(i); } });
+  if (voltas.length) aviso(`🔁 ${voltas.length === 1 ? "1 cliente comprou" : voltas.length + " clientes compraram"} de novo: ${voltas.map((i) => `${i.cliente} (${i.recompra.vez}ª compra · ${i.recompra.plataforma})`).join(", ")}`, false, 12000);
+}
 function fraseConferencia(i) {
   const partes = [];
   if (i.canal) partes.push(seloCanal(i.canal));
-  if (i.cliente) partes.push(`👤 ${esc(i.cliente)}`);
+  if (i.cliente) partes.push(nomeCliente(i));
   if (i.data_pedido) partes.push(`🕒 ${esc(fmtData(i.data_pedido))}`);
   if (i.valor) partes.push(`💲 ${esc(fmtValor(i.valor))}`);
   return partes.length ? `<div class="conferencia">${partes.join('<span class="sep">·</span>')}</div>` : "";
@@ -242,6 +254,7 @@ function renderPrevias() {
     const rep = (l.repetidos_ignorados || []).length;
     aviso(`✓ Pronto! ${plural(l.itens.length, "pedido importado", "pedidos importados")}${rep ? ` · ${rep} repetido(s) entre as planilhas, importado(s) uma vez só` : ""}.`);
     S.previas = []; S.nomeLote = ""; renderPrevias(); setLote(l); abrirAba("artes");
+    avisoRecompras(l.itens || []);
   });
 }
 /* Nome do lote sugerido sozinho: "21/12 · Shopee · 4×4 Redondo" (pode trocar; o que for digitado vale) */
@@ -293,7 +306,7 @@ function alertaPlanilha(titulo, canal, extra = "") {
 async function atualizarLeitura(i) {
   const p = S.previas[i], bloco = $(`.bloco-previa[data-i="${i}"]`); if (!p || !bloco) return;
   listarColunas(i);
-  const r = await tenta(() => api("/api/importar/interpretar", { method: "POST", json: { token: p.token, mapeamento: lerMapeamento(i), linha_cabecalho: +$(".linha-cab", bloco).value } }));
+  const r = await tenta(() => api("/api/importar/interpretar", { method: "POST", json: { token: p.token, canal: p.canal || "", mapeamento: lerMapeamento(i), linha_cabecalho: +$(".linha-cab", bloco).value } }));
   const el = $(".leitura", bloco); if (!r || !el) return;
   p.leitura = r;
   if (r.faltando.length) {
@@ -804,7 +817,7 @@ function renderGerar() {
         <div class="grupo-fila-cab"><b>${k + 1}. ${esc(g.titulo)}</b><span class="corte-info">${esc(g.plt)}</span><span>${plural(g.folhas, "folha", "folhas")}</span></div>
         <ul class="lista-simples">${g.itens.map((i) => `<li><input type="checkbox" class="g-sel" value="${i.id}" checked>
         ${i.arte && i.arte.caminho ? `<img src="${imgUrl(i.arte.caminho, 120)}" style="width:44px;height:44px;object-fit:contain;border-radius:8px;border:1px solid var(--linha)">` : ""}
-        <div style="flex:1"><b>Pedido ${esc(i.pedido)}</b><br><small>${esc(fraseProduto(i))}${i.canal ? " · " + seloCanal(i.canal) : ""}${i.cliente ? " · " + esc(i.cliente) : ""}</small></div>
+        <div style="flex:1"><b>Pedido ${esc(i.pedido)}</b><br><small>${esc(fraseProduto(i))}${i.canal ? " · " + seloCanal(i.canal) : ""}${i.cliente ? " · " + nomeCliente(i) : ""}</small></div>
         <div style="text-align:right"><b>${plural(i.plano.n_folhas, "folha", "folhas")}</b></div>
         ${(S.lote.geracoes || []).length ? `<button class="mini" data-reimp="${i.id}" data-total="${i.plano.n_folhas}" title="Reimprimir uma folha que deu problema">Reimprimir folha</button>` : ""}</li>`).join("")}</ul></div>`).join("")}
       <p class="dica">A impressão segue essa ordem: um tamanho de cada vez, para trocar o gabarito de corte uma vez só por tamanho.</p>

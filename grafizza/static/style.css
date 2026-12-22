@@ -522,3 +522,8 @@ body.escuro #btn-assistente { background: var(--turq); color: #16181c; border-co
 .modo-caixa { border: 2px solid var(--turq-borda, #7ee8dd); }
 #normal-area { margin-top: 14px; } #normal-area[hidden] { display: none; }
 #normal-area > #resumo-gerar > .cartao { box-shadow: none; }
+
+/* cliente que voltou a comprar */
+.cliente-volta { color: #12a150; font-weight: 800; cursor: help; }
+body.escuro .cliente-volta { color: #3fd17a; }
+.selo-volta { display: inline-block; margin-left: 4px; padding: 1px 8px; border-radius: 999px; background: rgba(18,161,80,.14); color: inherit; font-size: 12px; }

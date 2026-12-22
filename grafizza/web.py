@@ -94,7 +94,13 @@ def importar_interpretar():
     d = request.get_json()
     destino = config.sub("cache") / f"import_{Path(d['token']).name}"
     mapa = {k: v for k, v in (d.get("mapeamento") or {}).items() if v}
-    return jsonify(importacao.interpretar_previa(destino, mapa, d.get("linha_cabecalho")))
+    r = importacao.interpretar_previa(destino, mapa, d.get("linha_cabecalho"))
+    if d.get("canal"):
+        from . import clientes
+        for it in r.get("itens") or []:
+            it["canal"] = L.nome_canal(it, d["canal"])     # UpSeller: a plataforma de cada pedido
+        clientes.anotar(r.get("itens") or [])
+    return jsonify(r)
 
 
 @app.post("/api/importar/confirmar")
