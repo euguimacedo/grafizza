@@ -236,7 +236,7 @@
         "<b>Regra:</b> 3 mm só onde a quantidade é a mesma; nos outros, 2 mm (nunca gasta folha a mais).",
         "<b>3×3</b>: Horizontal 3 mm / Vertical 2 mm · 117 por folha (3 mm na vertical cobre a mini legenda)",
         "<b>4×4</b>: Horizontal 3 mm / Vertical 2 mm · 70 (3 mm na vertical cairia para 63)",
-        "<b>5×5</b>: 2 mm · 48 (com 3 mm só 40)",
+        "<b>5×5</b>: Horizontal 3 mm / Vertical 3 mm · 40 (5 × 8; 6 colunas passariam das marcas da câmera)",
         "<b>6×6</b>: 2 mm · 30 (com 3 mm só 24)",
         "<b>7×7</b>: 3 mm · 20 (igual com 2 mm)",
         "<b>8×8</b>: 3 mm · 15 (igual com 2 mm)"]), "<p class=\"dica\">Vale para redondo e quadrado. A tabela completa, com folhas por kit, está em Ajustes validados.</p>", IR.validados) },

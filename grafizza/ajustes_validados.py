@@ -10,7 +10,7 @@ import datetime as _dt
 
 from . import config, store
 
-PADRAO_VERSAO = 9
+PADRAO_VERSAO = 10
 
 PADRAO = [
     {"titulo": "Equipamentos", "itens": [
@@ -25,7 +25,7 @@ PADRAO = [
         ["Regra", "3 mm só onde a quantidade é a mesma (pode ser só num sentido); nos outros, 2 mm", "Assim nunca se gasta folha a mais. Vale para redondo e quadrado (quadrado sem cantos arredondados)"],
         ["3×3 (30 mm) Redondo e Quadrado", "Horizontal 3 mm / Vertical 2 mm · 117 por folha (9 × 13)", "Com 3 mm na vertical a última fileira cobre a mini legenda (426 mm de altura); com 2 mm fica igual ao 3×3 Redondo validado"],
         ["4×4 (40 mm) Redondo e Quadrado", "Horizontal 3 mm / Vertical 2 mm · 70 por folha (7 × 10)", "3 mm na horizontal ainda cabem 7 colunas; 3 mm na vertical cairia para 63 (9 fileiras)"],
-        ["5×5 (50 mm) Redondo e Quadrado", "2 mm · 48 por folha", "Com 3 mm: 40. Kit de 300 = 7 folhas (3 mm: 8); kit de 1000 = 21 folhas (3 mm: 25)"],
+        ["5×5 (50 mm) Redondo e Quadrado", "Horizontal 3 mm / Vertical 3 mm · 40 por folha (5 × 8)", "6 colunas (48) ocupariam 310 mm: passam das marcas da câmera nos cantos e da área que a Konica imprime. Com 5 colunas sobra margem"],
         ["6×6 (60 mm) Redondo e Quadrado", "2 mm · 30 por folha", "Com 3 mm: 24. Kit de 300 = 10 folhas (3 mm: 13); kit de 1000 = 34 folhas (3 mm: 42)"],
         ["7×7 (70 mm) Redondo e Quadrado", "3 mm · 20 por folha", "Com 2 mm também 20: mesmas folhas, nenhuma diferença"],
         ["8×8 (80 mm) Redondo e Quadrado", "3 mm · 15 por folha", "Com 2 mm também 15: mesmas folhas, nenhuma diferença"],
@@ -180,6 +180,7 @@ def _chave(t) -> str:
 CORRIGIDOS = {
     ("3×3 (30 mm) Redondo e Quadrado", "3 mm · 117 por folha (9 × 13)"),
     ("4×4 (40 mm) Redondo e Quadrado", "2 mm · 70 por folha"),
+    ("5×5 (50 mm) Redondo e Quadrado", "2 mm · 48 por folha"),
 }
 
 
