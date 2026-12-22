@@ -30,3 +30,43 @@ def test_historico_montado_com_os_lotes_antigos(dados):
     L.criar([a]); L.criar([b])
     (config.pasta_dados() / "clientes.json").unlink()          # como se fosse a primeira vez com a versão nova
     assert clientes.anotar([{"pedido": "2", "cliente": "maria", "canal": "Mercado Livre"}])[0]["recompra"]["vez"] == 2
+
+
+def test_mesma_plataforma_pelo_upseller_ou_direto():
+    from grafizza import clientes
+    for pelo_upseller, direto in (("Shopee (UpSeller)", "Shopee"), ("Mercado Livre (UpSeller)", "Mercado Livre"),
+                                  ("Mercadolivre (UpSeller)", "Mercado Livre"), ("TikTok (UpSeller)", "TikTok Shop"),
+                                  ("TikTok Shop (UpSeller)", "TikTok Shop")):
+        assert clientes.chave(pelo_upseller, "Fulano") == clientes.chave(direto, "fulano")
+
+
+def test_copia_de_seguranca_e_restaurar_em_outra_pasta(dados, tmp_path, monkeypatch):
+    import json
+    import zipfile
+    from grafizza import config, copia, store
+    from grafizza import lote as L
+    from conftest import confirmar_arte, fazer_imagem
+    arte = fazer_imagem(config.sub("artes") / "a.png")
+    it = item("P1"); confirmar_arte(it, arte)
+    lote = L.criar([it], nome="antes")
+    empresa = tmp_path / "Empresa Grafizza" / "Sistema" / "Grafizza"
+    empresa.mkdir(parents=True)
+    (empresa / "INSTALAR.bat").write_text("rem")
+    monkeypatch.setattr(config, "RAIZ_PROJETO", empresa)
+    r = copia.fazer()
+    assert r["arquivo"].startswith(str(tmp_path / "Empresa Grafizza" / "Cópias de segurança Grafizza"))
+    with zipfile.ZipFile(r["arquivo"]) as z:
+        nomes = z.namelist()
+        assert "Grafizza/INSTALAR.bat" in nomes and "COMO RESTAURAR.txt" in nomes
+        assert f"Grafizza/dados/lotes/{lote['id']}.json" in nomes and "Grafizza/dados/artes/a.png" in nomes
+        novo = tmp_path / "notebook_novo"
+        z.extractall(novo)
+    # "computador novo": dados em outra pasta -> os caminhos das artes passam a apontar para lá
+    novos_dados = novo / "Grafizza" / "dados"
+    monkeypatch.setenv("GRAFIZZA_DADOS", str(novos_dados))
+    monkeypatch.setattr(config, "RAIZ_PROJETO", novo / "Grafizza")
+    assert copia.ajustar_caminhos() >= 1
+    l2 = store.ler_json(novos_dados / "lotes" / f"{lote['id']}.json")
+    assert l2["itens"][0]["arte"]["caminho"] == str(novos_dados / "artes" / "a.png")
+    assert not (novos_dados / "copia_origem.json").exists()
+    assert json.loads((novos_dados / "copia_origem_aplicada.json").read_text())["dados"] == str(dados / "dados")

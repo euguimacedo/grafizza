@@ -20,9 +20,15 @@ def _arquivo():
     return config.pasta_dados() / "clientes.json"
 
 
+NOMES = (("shopee", "Shopee"), ("tiktok", "TikTok Shop"), ("mercado", "Mercado Livre"), ("meli", "Mercado Livre"))
+
+
 def plataforma(canal) -> str:
-    """'Shopee (UpSeller)' -> 'Shopee'."""
-    return re.sub(r"\s*\(.*?\)\s*$", "", str(canal or "")).strip()
+    """'Shopee (UpSeller)' -> 'Shopee', 'Mercadolivre (UpSeller)' -> 'Mercado Livre', 'TikTok (UpSeller)' -> 'TikTok Shop':
+    a mesma plataforma vinda pelo UpSeller ou pela planilha da própria plataforma é o mesmo cliente."""
+    p = re.sub(r"\s*\(.*?\)\s*$", "", str(canal or "")).strip()
+    baixo = p.lower().replace(" ", "")
+    return next((nome for chave, nome in NOMES if chave in baixo), p)
 
 
 def _norm(txt) -> str:

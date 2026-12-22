@@ -1607,6 +1607,19 @@ async function salvarGab(g) {
 $("#btn-novo-gab").addEventListener("click", () => { S.gabAtual = null; formGab(null); carregarGabaritos(); });
 $("#btn-recriar-demo").addEventListener("click", async () => { await tenta(() => api("/api/gabaritos/demo", { method: "POST" })); S.loteDesatualizado = true; carregarGabaritos(); });
 
+/* ------------------------------------------------------------------ cópia de segurança */
+$("#btn-copia").addEventListener("click", async () => {
+  $("#menu-lista").hidden = true;
+  const ok = await confirmar("Fazer cópia de segurança?", "Junta num arquivo .zip o programa e <b>todos os dados</b>: moldes, lotes, artes, clientes, Ajustes validados, Registro de produção e PDFs gerados.<br>Fica na pasta <b>Empresa Grafizza → Cópias de segurança Grafizza</b>. Pode levar 1 ou 2 minutos.", "💾 Fazer a cópia", false);
+  if (!ok) return;
+  const espera = aviso("💾 Fazendo a cópia de segurança… não feche o Grafizza.", false, 600000);
+  const r = await tenta(() => api("/api/copia-seguranca", { method: "POST" }));
+  espera.remove();
+  if (!r) return;
+  aviso(`✓ Cópia de segurança pronta: ${r.tamanho_mb} MB, ${fmt(r.arquivos)} arquivos.${r.saida_fora ? " (A Pasta dos PDFs está fora do Grafizza: os PDFs dela não entram.)" : ""}`, false, 12000);
+  abrirPasta(r.pasta);
+});
+
 /* ------------------------------------------------------------------ encerrar */
 $("#btn-encerrar").addEventListener("click", async () => {
   if (!confirm("Fechar o Grafizza? Tudo já está salvo. Para abrir de novo, use o atalho Grafizza.")) return;

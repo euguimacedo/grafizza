@@ -47,6 +47,13 @@ def atualizar():
     return jsonify(r)
 
 
+@app.post("/api/copia-seguranca")
+def copia_seguranca():
+    """Faz o .zip com o programa e todos os dados (para levar para outro computador)."""
+    from . import copia
+    return jsonify(copia.fazer())
+
+
 @app.post("/api/encerrar")
 def encerrar():
     """Fecha o programa (o atalho roda sem janela preta, então o encerramento é pela tela)."""

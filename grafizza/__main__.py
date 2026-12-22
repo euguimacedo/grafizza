@@ -74,6 +74,14 @@ def main():
     from . import atualizador as _at
     _at.atualizar_atalhos_se_preciso()  # ícone novo -> atalhos novos, sem precisar rodar nada
 
+    try:   # cópia de segurança restaurada noutro computador: troca os caminhos antigos pelos novos
+        from . import copia
+        n = copia.ajustar_caminhos()
+        if n:
+            print(f"Cópia de segurança restaurada: caminhos ajustados em {n} arquivo(s).")
+    except Exception as e:  # noqa: BLE001
+        print("Aviso: não consegui ajustar os caminhos da cópia restaurada:", e)
+
     from . import gabaritos as gab
     if not gab.listar():
         gab.criar_demo()
