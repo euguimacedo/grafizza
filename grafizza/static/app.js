@@ -101,7 +101,9 @@ function nomeCliente(i) {
   const r = i.recompra;
   if (!r) return `👤 ${esc(i.cliente)}`;
   const ant = r.anteriores.map((a) => `• Pedido ${a.pedido}${a.data ? " · " + fmtData(a.data) : ""}${a.lote ? " · lote " + a.lote : ""}`).join("\n");
-  return `<span class="cliente-volta" title="${esc(`Já comprou ${r.vez - 1} ${r.vez - 1 === 1 ? "vez" : "vezes"} antes na ${r.plataforma}:\n${ant}`)}">👤 ${esc(i.cliente)} <b class="selo-volta">🔁 ${r.vez}ª compra · ${esc(r.plataforma)}</b></span>`;
+  const ct = r.contato, linhasCt = ct ? [ct.whatsapp && `WhatsApp: ${ct.whatsapp}`, ct.instagram && `Instagram: ${ct.instagram}`, ct.email && `E-mail: ${ct.email}`, ct.obs && `Obs.: ${ct.obs}`].filter(Boolean) : [];
+  const dica = `Já comprou ${r.vez - 1} ${r.vez - 1 === 1 ? "vez" : "vezes"} antes na ${r.plataforma}:\n${ant}${linhasCt.length ? `\n\n📇 Contato que o cliente passou:\n${linhasCt.join("\n")}` : ""}`;
+  return `<span class="cliente-volta" title="${esc(dica)}">👤 ${esc(i.cliente)} <b class="selo-volta">🔁 ${r.vez}ª compra · ${esc(r.plataforma)}${linhasCt.length ? " · 📇" : ""}</b></span>`;
 }
 function avisoRecompras(itens) {
   const vistos = new Set(), voltas = [];
@@ -143,6 +145,7 @@ function abrirAba(nome) {
   if (nome === "skus") carregarSkus();
   if (nome === "registro") carregarRegistro();
   if (nome === "validados") carregarValidados();
+  if (nome === "clientes") carregarClientes();
   if (nome === "importar") carregarLotes();
 }
 $$("nav button, #menu-lista button[data-aba]").forEach((b) => b.addEventListener("click", () => {
@@ -1606,6 +1609,56 @@ async function salvarGab(g) {
 }
 $("#btn-novo-gab").addEventListener("click", () => { S.gabAtual = null; formGab(null); carregarGabaritos(); });
 $("#btn-recriar-demo").addEventListener("click", async () => { await tenta(() => api("/api/gabaritos/demo", { method: "POST" })); S.loteDesatualizado = true; carregarGabaritos(); });
+
+/* ------------------------------------------------------------------ clientes e contatos */
+const CLI = { lista: [], aberto: null };
+async function carregarClientes() {
+  const r = await tenta(() => api("/api/clientes"));
+  if (!r) return;
+  CLI.lista = r; renderClientes();
+}
+function renderClientes() {
+  const busca = $("#cli-busca").value.trim().toLowerCase(), soVolta = $("#cli-so-voltaram").checked, soCt = $("#cli-so-contato").checked;
+  const temCt = (c) => c.contato && ["whatsapp", "instagram", "email", "obs"].some((k) => c.contato[k]);
+  const lista = CLI.lista.filter((c) => (!soVolta || c.compras > 1) && (!soCt || temCt(c)) && (!busca ||
+    [c.usuario, c.plataforma, ...c.pedidos.map((p) => p.pedido), ...Object.values(c.contato || {})].join(" ").toLowerCase().includes(busca)));
+  const voltaram = CLI.lista.filter((c) => c.compras > 1).length;
+  $("#cli-total").textContent = `${plural(CLI.lista.length, "cliente", "clientes")} · ${plural(voltaram, "voltou a comprar", "voltaram a comprar")}`;
+  $("#cli-lista").innerHTML = lista.length ? `<ul class="lista-simples cli-itens">${lista.slice(0, 300).map((c) => {
+    const ct = c.contato || {};
+    const resumoCt = [ct.whatsapp && `📱 ${esc(ct.whatsapp)}`, ct.instagram && `📷 ${esc(ct.instagram)}`, ct.email && `✉ ${esc(ct.email)}`].filter(Boolean).join(" · ");
+    const aberto = CLI.aberto === c.chave;
+    return `<li class="cli-item ${aberto ? "aberto" : ""}"><div class="cli-linha">
+      <div style="flex:1"><span class="${c.compras > 1 ? "cliente-volta" : ""}">👤 ${esc(c.usuario)}</span> ${seloCanal(c.plataforma)}
+        ${c.compras > 1 ? `<b class="selo-volta cliente-volta">🔁 ${c.compras} compras</b>` : `<small class="dica">1 compra</small>`}
+        <br><small class="dica">Última: ${esc(c.ultima_data ? fmtData(c.ultima_data) : (c.ultima ? new Date(c.ultima).toLocaleDateString("pt-BR") : ""))} · pedido ${esc(c.pedidos[0] ? c.pedidos[0].pedido : "")}</small>
+        ${resumoCt || ct.obs ? `<div class="cli-ct">📇 ${resumoCt}${ct.obs ? `${resumoCt ? " · " : ""}<i>${esc(ct.obs)}</i>` : ""}</div>` : ""}</div>
+      <button class="mini" data-cli="${esc(c.chave)}">${aberto ? "Fechar" : temCt(c) ? "📇 Editar contato" : "📇 Anotar contato"}</button></div>
+      ${aberto ? `<div class="cli-form" data-form="${esc(c.chave)}">
+        <div class="campos">
+          <label>WhatsApp <input data-c="whatsapp" value="${esc(ct.whatsapp || "")}" placeholder="(14) 99999-9999"></label>
+          <label>Instagram <input data-c="instagram" value="${esc(ct.instagram || "")}" placeholder="@perfil"></label>
+          <label>E-mail <input data-c="email" value="${esc(ct.email || "")}" placeholder="nome@email.com"></label>
+        </div>
+        <label class="cli-obs">Observação <input data-c="obs" value="${esc(ct.obs || "")}" placeholder="ex.: chamou no WhatsApp em 22/12, gosta de arte dourada"></label>
+        <p class="dica">Anote só o que o cliente te passou por vontade própria. Para apagar o contato, deixe os campos vazios e salve.</p>
+        <div class="linha"><button class="primario" data-salvar-cli="${esc(c.chave)}">Salvar contato</button></div>
+        <details><summary class="dica">Compras (${c.compras})</summary><ul class="cli-pedidos">${c.pedidos.map((p) => `<li>Pedido ${esc(p.pedido)}${p.data ? " · " + esc(fmtData(p.data)) : ""}${p.lote ? " · lote " + esc(p.lote) : ""}</li>`).join("")}</ul></details>
+      </div>` : ""}</li>`;
+  }).join("")}</ul>${lista.length > 300 ? `<p class="dica">… e mais ${lista.length - 300}. Use a busca.</p>` : ""}`
+    : `<p class="dica">${CLI.lista.length ? "Nenhum cliente com esse filtro." : "Os clientes aparecem aqui conforme você importa os lotes."}</p>`;
+  $$("#cli-lista [data-cli]").forEach((b) => b.addEventListener("click", () => { CLI.aberto = CLI.aberto === b.dataset.cli ? null : b.dataset.cli; renderClientes(); }));
+  $$("#cli-lista [data-salvar-cli]").forEach((b) => b.addEventListener("click", async () => {
+    const f = $(`#cli-lista [data-form="${CSS.escape(b.dataset.salvarCli)}"]`), dados = { chave: b.dataset.salvarCli };
+    $$("[data-c]", f).forEach((x) => (dados[x.dataset.c] = x.value));
+    const r = await tenta(() => api("/api/clientes/contato", { method: "PUT", json: dados }));
+    if (r === undefined || r === null) return;
+    const c = CLI.lista.find((x) => x.chave === b.dataset.salvarCli); c.contato = Object.keys(r).length ? r : null;
+    CLI.aberto = null; renderClientes(); S.loteDesatualizado = true;    // o selo 📇 do lote aberto se atualiza
+    aviso(Object.keys(r).length ? "✓ Contato salvo." : "Contato apagado.", false, 5000);
+  }));
+}
+["#cli-busca", "#cli-so-voltaram", "#cli-so-contato"].forEach((s) => $(s).addEventListener("input", renderClientes));
 
 /* ------------------------------------------------------------------ cópia de segurança */
 $("#btn-copia").addEventListener("click", async () => {

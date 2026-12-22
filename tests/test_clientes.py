@@ -70,3 +70,20 @@ def test_copia_de_seguranca_e_restaurar_em_outra_pasta(dados, tmp_path, monkeypa
     assert l2["itens"][0]["arte"]["caminho"] == str(novos_dados / "artes" / "a.png")
     assert not (novos_dados / "copia_origem.json").exists()
     assert json.loads((novos_dados / "copia_origem_aplicada.json").read_text())["dados"] == str(dados / "dados")
+
+
+def test_contato_que_o_cliente_passou(dados):
+    from grafizza import clientes
+    from grafizza import lote as L
+    a = item("A1"); a.update(cliente="annalulli", canal="Shopee")
+    b = item("A2"); b.update(cliente="annalulli", canal="Shopee")
+    c = item("Z1"); c.update(cliente="outro", canal="TikTok Shop")
+    L.criar([a, c]); L.criar([b])
+    lst = clientes.listar()
+    assert lst[0]["usuario"] == "annalulli" and lst[0]["compras"] == 2          # quem voltou vem primeiro
+    k = lst[0]["chave"]
+    ct = clientes.salvar_contato(k, {"whatsapp": "(14) 99999-0000", "obs": "chamou no WhatsApp"})
+    assert ct["whatsapp"] == "(14) 99999-0000" and ct["atualizado"]
+    r = clientes.anotar([{"pedido": "A3", "cliente": "annalulli", "canal": "Shopee"}])[0]["recompra"]
+    assert r["vez"] == 3 and r["contato"]["obs"] == "chamou no WhatsApp"
+    assert clientes.salvar_contato(k, {}) == {} and clientes.listar()[0]["contato"] is None   # campos vazios apagam

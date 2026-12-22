@@ -94,7 +94,8 @@ def _info(db, canal, usuario, pedido):
         return None
     anteriores = [{"pedido": p, "data": d.get("data") or "", "importado": d.get("importado") or "", "lote": d.get("lote") or ""}
                   for p, d in ordem[:vez - 1]]
-    return {"vez": vez, "plataforma": c["plataforma"], "usuario": c["usuario"], "anteriores": anteriores}
+    return {"vez": vez, "plataforma": c["plataforma"], "usuario": c["usuario"], "anteriores": anteriores,
+            "contato": c.get("contato") or None, "chave": k}
 
 
 def anotar(itens, canal=None):
@@ -104,3 +105,49 @@ def anotar(itens, canal=None):
     for it in itens:
         it["recompra"] = _info(db, canal if canal is not None else it.get("canal"), it.get("cliente"), it.get("pedido"))
     return itens
+
+
+# ---------------------------------------------------------------- contatos que o PRÓPRIO cliente passou
+CAMPOS_CONTATO = ("whatsapp", "instagram", "email", "obs")
+
+
+def listar() -> list:
+    """Todos os compradores: quem voltou a comprar primeiro, depois os mais recentes."""
+    with _lock:
+        db = _carregar()
+    out = []
+    for k, c in db.items():
+        ordem = _ordem(c["pedidos"])
+        ult = ordem[-1][1] if ordem else {}
+        out.append({"chave": k, "usuario": c["usuario"], "plataforma": c["plataforma"], "compras": len(ordem),
+                    "ultima": ult.get("importado") or "", "ultima_data": ult.get("data") or "",
+                    "pedidos": [{"pedido": p, "data": d.get("data") or "", "importado": d.get("importado") or "",
+                                 "lote": d.get("lote") or ""} for p, d in reversed(ordem)],
+                    "contato": c.get("contato") or None})
+    out.sort(key=lambda x: (x["compras"] < 2, -_tempo(x["ultima"]), x["usuario"].lower()))
+    return out
+
+
+def _tempo(iso) -> float:
+    import datetime as _dt
+    try:
+        return _dt.datetime.fromisoformat(str(iso)).timestamp()
+    except ValueError:
+        return 0.0
+
+
+def salvar_contato(k, dados) -> dict:
+    """Guarda o contato que o cliente passou por vontade própria (WhatsApp, Instagram, e-mail, observação)."""
+    import datetime as _dt
+    with _lock:
+        db = _carregar()
+        if k not in db:
+            raise KeyError(k)
+        contato = {c: str((dados or {}).get(c) or "").strip()[:500] for c in CAMPOS_CONTATO}
+        if any(contato.values()):
+            contato["atualizado"] = _dt.datetime.now().isoformat(timespec="seconds")
+            db[k]["contato"] = contato
+        else:
+            db[k].pop("contato", None)
+        store.gravar_json(_arquivo(), {"versao": 1, "clientes": db})
+        return db[k].get("contato") or {}

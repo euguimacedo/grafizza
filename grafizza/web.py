@@ -47,6 +47,22 @@ def atualizar():
     return jsonify(r)
 
 
+@app.get("/api/clientes")
+def clientes_lista():
+    from . import clientes
+    return jsonify(clientes.listar())
+
+
+@app.put("/api/clientes/contato")
+def clientes_contato():
+    from . import clientes
+    d = request.get_json() or {}
+    try:
+        return jsonify(clientes.salvar_contato(d.get("chave", ""), d))
+    except KeyError:
+        return jsonify({"erro": "Cliente não encontrado."}), 404
+
+
 @app.post("/api/copia-seguranca")
 def copia_seguranca():
     """Faz o .zip com o programa e todos os dados (para levar para outro computador)."""

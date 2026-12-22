@@ -30,6 +30,7 @@
         <button data-aba="skus">Catálogo de produtos</button>
         <button data-aba="validados">Ajustes validados</button>
         <button data-aba="registro">Registro de produção</button>
+        <button data-aba="clientes">Clientes</button>
         <button id="btn-pasta-pdfs">Pasta dos PDFs</button>
         <button id="btn-copia">💾 Fazer cópia de segurança</button>
         <hr>
@@ -191,6 +192,18 @@
   </div>
   <div class="cartao"><h3>Por dia</h3><div id="reg-dias"></div></div>
   <div class="cartao"><h3>Tudo o que aconteceu</h3><div id="reg-eventos"></div></div>
+</section>
+
+<section id="aba-clientes" class="aba">
+  <div class="titulo-etapa"><div><h1>Clientes</h1>
+    <p>Quem já comprou com você, por plataforma. Os contatos são só os que <b>o próprio cliente te passou</b> (ex.: chamou no WhatsApp ou no Instagram). Ficam só nos seus dados.</p></div></div>
+  <div class="cartao">
+    <div class="linha cli-filtros"><input type="search" id="cli-busca" placeholder="Buscar por usuário, pedido ou contato…">
+      <label class="cli-so"><input type="checkbox" id="cli-so-voltaram"> Só quem voltou a comprar</label>
+      <label class="cli-so"><input type="checkbox" id="cli-so-contato"> Só com contato</label>
+      <span id="cli-total" class="dica"></span></div>
+    <div id="cli-lista"></div>
+  </div>
 </section>
 
 <section id="aba-skus" class="aba">

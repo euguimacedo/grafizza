@@ -527,3 +527,12 @@ body.escuro #btn-assistente { background: var(--turq); color: #16181c; border-co
 .cliente-volta { color: #12a150; font-weight: 800; cursor: help; }
 body.escuro .cliente-volta { color: #3fd17a; }
 .selo-volta { display: inline-block; margin-left: 4px; padding: 1px 8px; border-radius: 999px; background: rgba(18,161,80,.14); color: inherit; font-size: 12px; }
+
+/* clientes */
+.cli-filtros { gap: 12px; } .cli-filtros input[type=search] { flex: 1; min-width: 260px; }
+.cli-so { display: flex; align-items: center; gap: 6px; font-size: 14px; white-space: nowrap; }
+.cli-itens > li { display: block; } .cli-linha { display: flex; align-items: center; gap: 12px; }
+.cli-ct { margin-top: 4px; font-size: 13.5px; }
+.cli-form { margin-top: 10px; padding: 12px; border: 1px solid var(--linha); border-radius: 12px; }
+.cli-obs { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 700; color: var(--suave); margin-top: 10px; }
+.cli-pedidos { margin: 6px 0 0; font-size: 13px; }
