@@ -542,3 +542,6 @@ body.escuro .cliente-volta { color: #3fd17a; }
 .leitura-cartao .sel-pedido input { width: 18px; height: 18px; cursor: pointer; }
 .leitura-cartao.fora { opacity: .45; } .leitura-cartao.fora .pedido { text-decoration: line-through; }
 .sel-pedidos { gap: 12px; align-items: baseline; } .sel-pedidos .dica { margin: 0; }
+
+.ja-importado { display: inline-block; margin-top: 6px; background: rgba(127,127,127,.15); color: var(--texto); font-weight: 700; }
+.leitura-cartao.fora .ja-importado { opacity: 1; }

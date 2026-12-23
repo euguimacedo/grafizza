@@ -123,6 +123,9 @@ def importar_interpretar():
         for it in r.get("itens") or []:
             it["canal"] = L.nome_canal(it, d["canal"])     # UpSeller: a plataforma de cada pedido
         clientes.anotar(r.get("itens") or [])
+    ja = L.pedidos_importados()                       # já está em outro lote: vem desmarcado na prévia
+    for it in r.get("itens") or []:
+        it["ja_importado"] = ja.get(str(it.get("pedido") or "").strip())
     return jsonify(r)
 
 

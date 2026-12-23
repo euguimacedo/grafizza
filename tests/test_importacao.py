@@ -288,3 +288,11 @@ def test_pedidos_desmarcados_na_previa_nao_entram(dados):
     lote = L.importar_varios([{"caminho": arq, "mapeamento": pv["mapeamento"], "nome_arquivo": "upseller.xlsx",
                                "canal": "UpSeller", "ignorar": ["000123"]}])
     assert "000123" not in {it["pedido"] for it in lote["itens"]} and len(lote["itens"]) >= 1
+
+
+def test_pedidos_ja_importados_sao_reconhecidos(dados):
+    from conftest import item
+    from grafizza import lote as L
+    L.criar([item("PED-ANTIGO")], nome="lote velho")
+    ja = L.pedidos_importados()
+    assert ja["PED-ANTIGO"]["lote"] == "lote velho" and "PED-NOVO" not in ja

@@ -162,6 +162,26 @@ def importar_varios(entradas, nome=None) -> dict:
     return salvar(lote)
 
 
+def pedidos_importados() -> dict:
+    """Pedidos que já entraram em algum lote: {pedido: {"lote", "criado"}} (o primeiro lote em que apareceu).
+    Inclui lotes concluídos e, pelo histórico de clientes, também os de lotes que já foram excluídos."""
+    out = {}
+    for p in sorted(config.sub("lotes").glob("*.json")):
+        l = store.ler_json(p)
+        for it in (l or {}).get("itens", []):
+            ped = str(it.get("pedido") or "").strip()
+            if ped and ped not in out:
+                out[ped] = {"lote": l.get("nome", ""), "criado": l.get("criado", "")}
+    try:
+        from . import clientes
+        for c in clientes._carregar().values():
+            for ped, d in c.get("pedidos", {}).items():
+                out.setdefault(str(ped).strip(), {"lote": d.get("lote", ""), "criado": d.get("importado", "")})
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
 def item(lote, iid):
     for it in lote["itens"]:
         if it["id"] == iid:

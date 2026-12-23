@@ -311,6 +311,12 @@ async function atualizarLeitura(i) {
   listarColunas(i);
   const r = await tenta(() => api("/api/importar/interpretar", { method: "POST", json: { token: p.token, canal: p.canal || "", mapeamento: lerMapeamento(i), linha_cabecalho: +$(".linha-cab", bloco).value } }));
   const el = $(".leitura", bloco); if (!r || !el) return;
+  if (!p.foraIniciado) {           // só na primeira leitura: depois vale o que o operador marcar
+    p.foraIniciado = true;
+    const ja = new Set((r.itens || []).filter((x) => x.ja_importado).map((x) => x.pedido));
+    p.fora = new Set([...(p.fora || []), ...ja]);
+    if (ja.size) aviso(`⏭ ${ja.size === 1 ? "1 pedido já importado antes veio desmarcado" : ja.size + " pedidos já importados antes vieram desmarcados"} (${p.nome_arquivo}). Se quiser importar de novo, é só marcar.`, false, 9000);
+  }
   p.leitura = r;
   if (r.faltando.length) {
     el.innerHTML = alertaPlanilha(`Não encontrei a coluna de ${r.faltando.map(esc).join(" e ")}. Escolha abaixo em "Ajustar colunas" ou confira se é a planilha certa.`, p.canal);
@@ -335,6 +341,7 @@ async function atualizarLeitura(i) {
       ${r.itens.map((x) => `<div class="leitura-cartao ${(p.fora || new Set()).has(x.pedido) ? "fora" : ""}"><label class="sel-pedido" title="Importar este pedido?"><input type="checkbox" data-sel-pedido="${esc(x.pedido)}" ${(p.fora || new Set()).has(x.pedido) ? "" : "checked"}></label><div style="flex:1"><div class="pedido">Pedido ${esc(x.pedido)}</div>
         <div class="frase">${esc(fraseProduto(x))} <small>${esc(fraseKits(x))}</small></div>
         ${fraseConferencia(x)}
+        ${x.ja_importado ? `<span class="st ja-importado">⏭ Já importado${x.ja_importado.criado ? " em " + esc(new Date(x.ja_importado.criado).toLocaleDateString("pt-BR")) : ""}${x.ja_importado.lote ? " · lote " + esc(x.ja_importado.lote) : ""}</span>` : ""}
         ${!x.kits ? `<small>Na coluna de quantidade veio: “${esc(x.quantidade_texto || "vazio")}”. Escolha abaixo a coluna certa.</small>` : ""}</div>${st(x)}</div>`).join("")}
       ${r.total > r.itens.length ? `<p class="dica">… e mais ${r.total - r.itens.length}.</p>` : ""}
       ${algumSemKit ? `<p class="st erro">Confira em “Ajustar colunas” qual coluna tem a quantidade comprada.</p>` : ""}`;
