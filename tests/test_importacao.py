@@ -279,3 +279,12 @@ def test_shopee_direto_pula_cancelados_e_nao_pagos(dados):
     r = importacao.interpretar_previa(arq, pv["mapeamento"])
     assert [x["pedido"] for x in r["itens"]] == ["261220AAAAAAA1"]
     assert [x["pedido"] for x in r["pulados"]] == ["261220AAAAAAA2", "261220AAAAAAA3"]
+
+
+def test_pedidos_desmarcados_na_previa_nao_entram(dados):
+    from grafizza import lote as L
+    arq = _xlsx(dados / "upseller.xlsx")
+    pv = importacao.previa(arq)
+    lote = L.importar_varios([{"caminho": arq, "mapeamento": pv["mapeamento"], "nome_arquivo": "upseller.xlsx",
+                               "canal": "UpSeller", "ignorar": ["000123"]}])
+    assert "000123" not in {it["pedido"] for it in lote["itens"]} and len(lote["itens"]) >= 1

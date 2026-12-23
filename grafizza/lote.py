@@ -140,6 +140,8 @@ def importar_varios(entradas, nome=None) -> dict:
         nome_arq = e.get("nome_arquivo") or Path(e["caminho"]).name
         nomes.append(nome_arq)
         lidos = extrair_itens(e["caminho"], e["mapeamento"], e.get("linha_cabecalho"))
+        ignorar = {str(x).strip() for x in (e.get("ignorar") or [])}       # desmarcados na prévia
+        lidos = [it for it in lidos if str(it["pedido"]).strip() not in ignorar]
         for it in lidos:
             chave = (it["pedido"].strip().lower(), it.get("sku", "").strip().lower(), it.get("variacao", "").strip().lower())
             if chave in vistos and vistos[chave] != nome_arq:

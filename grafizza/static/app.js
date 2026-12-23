@@ -250,7 +250,7 @@ function renderPrevias() {
   $("#btn-usar-sugestao").addEventListener("click", () => { const c = $("#nome-lote"); c.value = S.nomeLote = nomeSugerido(); c.focus(); });
   $("#btn-cancelar-import").addEventListener("click", () => { S.previas = []; S.nomeLote = ""; renderPrevias(); });
   $("#btn-importar").addEventListener("click", async () => {
-    const arquivos = S.previas.map((p, i) => p.erro ? null : ({ token: p.token, nome_arquivo: p.nome_arquivo, canal: p.canal || "",
+    const arquivos = S.previas.map((p, i) => p.erro ? null : ({ token: p.token, nome_arquivo: p.nome_arquivo, canal: p.canal || "", ignorar: [...(p.fora || [])],
       mapeamento: lerMapeamento(i), linha_cabecalho: +$(`.bloco-previa[data-i="${i}"] .linha-cab`).value })).filter(Boolean);
     const l = await tenta(() => api("/api/importar/confirmar", { method: "POST", json: { arquivos, nome: $("#nome-lote").value } }));
     if (!l) return;
@@ -330,19 +330,40 @@ async function atualizarLeitura(i) {
       el.innerHTML = alertaPlanilha("Li a planilha, mas não achei nenhum pedido nas linhas.", p.canal,
         `<p class="dica">Se ela tem pedidos, confira em "Ajustar colunas" a coluna do <b>pedido</b> e a da <b>quantidade</b>, e a <b>linha do cabeçalho</b>.</p>`);
       $(".det-colunas", bloco).open = true;
-    } else el.innerHTML = pul + `<p class="dica">${plural(r.total, "pedido", "pedidos")} nesta planilha:</p>
-      ${r.itens.map((x) => `<div class="leitura-cartao"><div><div class="pedido">Pedido ${esc(x.pedido)}</div>
+    } else el.innerHTML = pul + `<div class="linha sel-pedidos"><p class="dica">${plural(r.total, "pedido", "pedidos")} nesta planilha. Desmarque os que não quer importar:</p>
+        <button type="button" class="link" data-sel-todos>marcar todos</button><button type="button" class="link" data-sel-nenhum>desmarcar todos</button></div>
+      ${r.itens.map((x) => `<div class="leitura-cartao ${(p.fora || new Set()).has(x.pedido) ? "fora" : ""}"><label class="sel-pedido" title="Importar este pedido?"><input type="checkbox" data-sel-pedido="${esc(x.pedido)}" ${(p.fora || new Set()).has(x.pedido) ? "" : "checked"}></label><div style="flex:1"><div class="pedido">Pedido ${esc(x.pedido)}</div>
         <div class="frase">${esc(fraseProduto(x))} <small>${esc(fraseKits(x))}</small></div>
         ${fraseConferencia(x)}
         ${!x.kits ? `<small>Na coluna de quantidade veio: “${esc(x.quantidade_texto || "vazio")}”. Escolha abaixo a coluna certa.</small>` : ""}</div>${st(x)}</div>`).join("")}
       ${r.total > r.itens.length ? `<p class="dica">… e mais ${r.total - r.itens.length}.</p>` : ""}
       ${algumSemKit ? `<p class="st erro">Confira em “Ajustar colunas” qual coluna tem a quantidade comprada.</p>` : ""}`;
   }
+  // caixinhas: o pedido desmarcado não entra no lote (todas as linhas dele)
+  $$("[data-sel-pedido]", el).forEach((c) => c.addEventListener("change", () => {
+    p.fora = p.fora || new Set();
+    if (c.checked) p.fora.delete(c.dataset.selPedido); else p.fora.add(c.dataset.selPedido);
+    $$(`[data-sel-pedido="${CSS.escape(c.dataset.selPedido)}"]`, el).forEach((o) => { o.checked = c.checked; o.closest(".leitura-cartao").classList.toggle("fora", !c.checked); });
+    atualizarBotaoImportar();
+  }));
+  const todos = (marcar) => { p.fora = marcar ? new Set() : new Set((p.leitura.itens || []).map((x) => x.pedido)); atualizarLeitura(i); };
+  const bt = $("[data-sel-todos]", el), bn = $("[data-sel-nenhum]", el);
+  if (bt) bt.addEventListener("click", () => todos(true));
+  if (bn) bn.addEventListener("click", () => todos(false));
+  atualizarBotaoImportar();
+}
+function itensImportados(q) {
+  if (!q.leitura) return 0;
+  const fora = q.fora || new Set();
+  return q.leitura.total - (q.leitura.itens || []).filter((x) => fora.has(x.pedido)).length;
+}
+function atualizarBotaoImportar() {
   const prontas = S.previas.every((q) => q.erro || (q.leitura && !q.leitura.faltando.length));
-  const total = S.previas.reduce((t, q) => t + (q.leitura ? q.leitura.total : 0), 0);
-  const btn = $("#btn-importar");
+  const total = S.previas.reduce((t, q) => t + itensImportados(q), 0);
+  const fora = S.previas.reduce((t, q) => t + (q.leitura ? q.leitura.total - itensImportados(q) : 0), 0);
+  const btn = $("#btn-importar"); if (!btn) return;
   btn.disabled = !prontas || !total;
-  btn.textContent = `Importar ${plural(total, "pedido", "pedidos")}${S.previas.length > 1 ? ` de ${S.previas.length} planilhas` : ""}`;
+  btn.textContent = `Importar ${plural(total, "pedido", "pedidos")}${S.previas.length > 1 ? ` de ${S.previas.length} planilhas` : ""}${fora ? ` (${fora} de fora)` : ""}`;
   sugerirNomeLote();
 }
 /* Próximos passos (lembretes na tela inicial) */

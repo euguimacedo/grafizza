@@ -536,3 +536,9 @@ body.escuro .cliente-volta { color: #3fd17a; }
 .cli-form { margin-top: 10px; padding: 12px; border: 1px solid var(--linha); border-radius: 12px; }
 .cli-obs { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 700; color: var(--suave); margin-top: 10px; }
 .cli-pedidos { margin: 6px 0 0; font-size: 13px; }
+
+/* prévia: caixinha em cada pedido */
+.leitura-cartao .sel-pedido { display: flex; align-items: flex-start; padding: 2px 10px 0 0; cursor: pointer; }
+.leitura-cartao .sel-pedido input { width: 18px; height: 18px; cursor: pointer; }
+.leitura-cartao.fora { opacity: .45; } .leitura-cartao.fora .pedido { text-decoration: line-through; }
+.sel-pedidos { gap: 12px; align-items: baseline; } .sel-pedidos .dica { margin: 0; }

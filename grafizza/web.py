@@ -117,7 +117,7 @@ def importar_interpretar():
     d = request.get_json()
     destino = config.sub("cache") / f"import_{Path(d['token']).name}"
     mapa = {k: v for k, v in (d.get("mapeamento") or {}).items() if v}
-    r = importacao.interpretar_previa(destino, mapa, d.get("linha_cabecalho"))
+    r = importacao.interpretar_previa(destino, mapa, d.get("linha_cabecalho"), limite=500)
     if d.get("canal"):
         from . import clientes
         for it in r.get("itens") or []:
@@ -142,7 +142,8 @@ def importar_confirmar():
         if canal is None:
             canal = importacao.detectar_canal(importacao.previa(caminho, a.get("linha_cabecalho"))["cabecalhos"])
         entradas.append({"caminho": caminho, "mapeamento": mapa, "linha_cabecalho": a.get("linha_cabecalho"),
-                         "nome_arquivo": a.get("nome_arquivo") or caminho.name, "canal": canal})
+                         "nome_arquivo": a.get("nome_arquivo") or caminho.name, "canal": canal,
+                         "ignorar": [str(x) for x in (a.get("ignorar") or [])]})
     lote = L.importar_varios(entradas, d.get("nome") or None)
     return jsonify(L.analisar(lote))
 
