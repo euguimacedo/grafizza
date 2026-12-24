@@ -726,6 +726,14 @@ const NORMAL = { aberto: false };
 function fecharModos() {      // lote diferente: os dois modos fecham de novo
   NORMAL.aberto = false; COMP.aberto = false; aplicarNormal();
   $("#comp-area").hidden = true; $("#btn-comp").textContent = "🧩 Abrir folha compartilhada";
+  limparResultados();
+}
+/* O resultado de uma geração (PDFs, Abrir PDF, Reimprimir) é SÓ do lote que gerou: trocou de lote, some.
+   Assim nunca aparece o PDF de um lote antigo na tela do lote novo. */
+function limparResultados() {
+  const r = $("#resultado-gerar");
+  r.innerHTML = ""; delete r.dataset.pasta; delete r.dataset.lote;
+  $("#comp-area").innerHTML = ""; $("#progresso").hidden = true;
 }
 function aplicarNormal() {
   $("#normal-area").hidden = !NORMAL.aberto;
@@ -827,6 +835,8 @@ async function gerarComp() {
   const hist = $("#historico"); if (hist) renderGerarHistorico();
 }
 function renderGerar() {
+  const res = $("#resultado-gerar");      // segurança: resultado de outro lote nunca fica na tela
+  if (res.innerHTML && (!S.lote || res.dataset.lote !== S.lote.id)) limparResultados();
   $("#btn-concluir-lote").hidden = !S.lote;
   $("#comp-caixa").hidden = !S.lote;
   $("#normal-caixa").hidden = !S.lote;
@@ -934,7 +944,7 @@ function ligarReimprimir(raiz) {
       Imprima a 100% e corte com <span class="corte-info">${r.plts.map(esc).join(" e ")}</span>.</p>
       <div class="linha"><a href="${arq}" target="_blank" data-pdf="${esc(r.pasta + (r.pasta.includes("\\") ? "\\" : "/") + r.pdf)}"><button class="primario">Abrir PDF da reposição</button></a>
       <button data-abrir-rep>Abrir a pasta</button></div>`;
-    $("#resultado-gerar").prepend(caixa);
+    $("#resultado-gerar").prepend(caixa); $("#resultado-gerar").dataset.lote = S.lote.id;
     $("[data-abrir-rep]", caixa).addEventListener("click", () => abrirPasta(r.pasta));
     caixa.scrollIntoView({ behavior: "smooth", block: "center" });
     setLote(await api(`/api/lotes/${S.lote.id}`));
@@ -964,6 +974,7 @@ function mostrarResultado(r) {
   const cam = (n) => r.pasta + (r.pasta.includes("\\") ? "\\" : "/") + n;
   const arq = (n) => `/api/arquivo?caminho=${encodeURIComponent(cam(n))}`;
   $("#resultado-gerar").dataset.pasta = r.pasta;
+  $("#resultado-gerar").dataset.lote = S.lote ? S.lote.id : "";
   $("#resultado-gerar").innerHTML = `
     <div class="sucesso"><h2>✓ Pronto! ${plural(r.gerados, "PDF gerado", "PDFs gerados")}</h2>
       <p>Os PDFs estão em pastas numeradas, uma por tamanho. Imprima a <b>100% (tamanho real)</b> na Konica tudo da pasta 1, corte com o arquivo indicado, depois a pasta 2, e assim por diante.</p>
