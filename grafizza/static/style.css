@@ -545,3 +545,11 @@ body.escuro .cliente-volta { color: #3fd17a; }
 
 .ja-importado { display: inline-block; margin-top: 6px; background: rgba(127,127,127,.15); color: var(--texto); font-weight: 700; }
 .leitura-cartao.fora .ja-importado { opacity: 1; }
+
+/* formato no cartão da arte */
+.fmt-arte { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; font-size: 13px; font-weight: 700; }
+.fmt-arte .mini.fmt-sel { background: var(--turq); color: #16181c; border-color: var(--turq); }
+.fmt-arte.falta { color: #b54708; } body.escuro .fmt-arte.falta { color: #f5b54a; }
+.fmt-arte.falta .mini { border-color: #f5b54a; }
+.fmt-arte.fixo { color: var(--suave); } .fmt-arte.fixo .mini { opacity: .55; cursor: default; }
+.fmt-arte.fixo .mini.fmt-sel { opacity: .8; }

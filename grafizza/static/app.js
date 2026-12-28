@@ -514,6 +514,7 @@ function renderArtes() {
       <div class="pedido-num">Pedido ${esc(i.pedido)}</div>
       <div class="frase">${esc(fraseProduto(i))}${i.itens_no_pedido > 1 ? ` <small>· 1 de ${i.itens_no_pedido} itens do pedido</small>` : ""}</div>
       ${fraseConferencia(i)}
+      ${escolhaFormato(i)}
       <div>${statusArte(a)}</div>
       ${a.status === "sugerida" ? `<button class="primario" data-confirmar="${esc(a.caminho)}">✓ Sim, é esta a arte</button>
         ${cands.length ? `<button class="link" data-outras>não é esta — ver outras</button>` : ""}` : ""}
@@ -539,8 +540,20 @@ function renderArtes() {
     const conf = $("[data-confirmar]", card); if (conf) conf.addEventListener("click", () => escolherArte(id, conf.dataset.confirmar));
     const outras = $("[data-outras]", card); if (outras) outras.addEventListener("click", () => { $(".cands-caixa", card).hidden = false; outras.remove(); });
     const aj = $("[data-ajustar]", card); if (aj) aj.addEventListener("click", () => abrirEditor(id));
+    $$("[data-fmt-arte]", card).forEach((b) => b.addEventListener("click", async () => {
+      const l = await tenta(() => api(`/api/lotes/${S.lote.id}/itens/${id}`, { method: "PATCH", json: { formato: b.dataset.fmtArte } }));
+      if (l) { setLote(l); aviso(`✓ Formato: ${b.dataset.fmtArte === "redondo" ? "Redondo" : "Quadrado"}.`, false, 4000); }
+    }));
   });
   atualizarSelecao();
+}
+/* Formato no cartão da arte: o anúncio não diz (ex.: "4x4cm - 50 unidades")? o operador escolhe o que o cliente
+   pediu. Veio no anúncio? fica cinza, só mostrando, porque já está certo. */
+function escolhaFormato(i) {
+  const livre = !!i.formato_escolher || !i.formato;
+  const bt = (f, rot) => `<button type="button" class="mini ${i.formato === f ? "fmt-sel" : ""}" data-fmt-arte="${f}" ${livre ? "" : "disabled"}>${rot}</button>`;
+  return `<div class="fmt-arte ${livre ? (i.formato ? "" : "falta") : "fixo"}" title="${livre ? "O anúncio não diz o formato: escolha o que o cliente pediu" : "O formato veio no anúncio"}">
+    <span>${livre ? (i.formato ? "Formato (combinado):" : "⚠ Formato: pergunte ao cliente") : "Formato (do anúncio):"}</span>${bt("redondo", "● Redondo")}${bt("quadrado", "■ Quadrado")}</div>`;
 }
 function atualizarSelecao() {
   const n = S.selecionados.size;
