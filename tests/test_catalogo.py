@@ -83,3 +83,18 @@ def test_pedido_real_upseller_tamanho_no_sku(dados):
     it = lote["itens"][0]
     assert (it["pedido"], it["regra_status"], it["tamanho_mm"], it["formato"], it["unidades"]) == \
         ("2612150BXN198N", "catalogo", 30, "redondo", 100)
+
+
+def test_regra_lembrada_sem_formato_quando_o_anuncio_nao_diz(dados):
+    from conftest import item
+    from grafizza import lote as L, skus, web
+    it = item("P1", sku="Adesiv-4x4-50un", variacao="4x4cm - 50 unidades")
+    lote = L.criar([it])
+    c = web.app.test_client()
+    r = c.post(f"/api/lotes/{lote['id']}/itens/{lote['itens'][0]['id']}/confirmar-variacao",
+               json={"tamanho_mm": 40, "unidades_kit": 50, "formato": "redondo", "salvar_regra": True})
+    assert r.status_code == 200 and r.get_json()["itens"][0]["formato"] == "redondo"
+    regra = next(x for x in skus.listar() if x["sku"] == "Adesiv-4x4-50un")
+    assert regra["formato"] == "escolher"                           # não grava o formato deste cliente
+    novo = L.criar([item("P2", sku="Adesiv-4x4-50un", variacao="4x4cm - 50 unidades")])["itens"][0]
+    assert novo["tamanho_mm"] == 40 and novo["unidades_kit"] == 50 and novo["formato_escolher"] and not novo["formato"]

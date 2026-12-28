@@ -680,7 +680,8 @@ function renderConferir() {
               <option value="1" ${i.completar_folha === true ? "selected" : ""}>Sempre folha cheia (sobras de brinde)</option>
               <option value="0" ${i.completar_folha === false ? "selected" : ""}>Quantidade exata (precisa de molde parcial)</option></select></label>
           </div>
-          ${desconhecida ? `<div class="linha"><button class="primario" data-confirmar-var>Confirmar produto</button><label><input type="checkbox" data-salvar-regra checked> lembrar para os próximos pedidos</label></div>` : ""}
+          ${desconhecida ? `<div class="linha"><button class="primario" data-confirmar-var>Confirmar produto</button><label><input type="checkbox" data-salvar-regra checked> lembrar para os próximos pedidos</label>
+            ${!(i.sugestao_variacao || {}).formato ? '<small class="dica">O anúncio não diz o formato: o Grafizza lembra o tamanho e a quantidade, e o formato continua sendo escolhido em cada pedido.</small>' : ""}</div>` : ""}
           ${i.unidades_manual ? `<button class="link" data-auto>voltar ao total calculado (${fmt(i.kits)} × ${fmt(i.unidades_kit)})</button>` : ""}
         </div>` : ""}
       </div>

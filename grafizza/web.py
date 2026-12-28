@@ -235,7 +235,11 @@ def confirmar_variacao(lid, iid):
     if d.get("salvar_regra"):
         skus.adicionar_regra({"sku": it["sku"], "variacao": it.get("variacao", ""), "tamanho_mm": it["tamanho_mm"],
                               "unidades_kit": it["unidades_kit"],
-                              "formato": d.get("formato_regra") or (fmt if fmt in skus.FORMATOS else "escolher")})
+                              # o anúncio não diz o formato (ex.: "4x4cm - 50 unidades"): a regra NÃO grava o formato
+                              # deste cliente; nos próximos pedidos o operador escolhe de novo ("pergunte ao cliente")
+                              "formato": d.get("formato_regra") or (fmt if fmt in skus.FORMATOS and
+                                                                     (it.get("sugestao_variacao") or {}).get("formato")
+                                                                     else "escolher")})
     L.salvar(lote)
     return jsonify(L.analisar(lote))
 
