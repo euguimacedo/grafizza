@@ -824,3 +824,21 @@ def test_duas_mini_legendas_em_cima_e_embaixo(dados):
     assert any("mini legenda de cima: confere" in t for _, t in certo["itens"])
     sem_cima = plt.conferir(_plt(centros, legenda=legs[:1]), g, "X.PLT")
     assert not sem_cima["ok"] and any("de cima: não encontrado" in t for _, t in sem_cima["itens"])
+
+
+def test_quadrado_de_cantos_arredondados_e_quadrado(dados):
+    """Quadrado com cantos arredondados tem curvas nos cantos, mas lados retos: é quadrado, não redondo."""
+    from reportlab.pdfgen import canvas
+    from grafizza import referencia
+    ref = dados / "quad_arred.pdf"
+    c = canvas.Canvas(str(ref), pagesize=(320 * MM, 450 * MM))
+    for x, y in ((6, 6), (314, 6), (6, 444), (314, 444)):
+        c.rect((x - 2.5) * MM, (450 - y - 2.5) * MM, 5 * MM, 5 * MM, stroke=0, fill=1)
+    c.setLineWidth(0.5); c.setStrokeColorRGB(1, 0, 1)
+    for r in range(4):
+        for k in range(4):
+            x, y = 40 + k * 45, 40 + r * 45
+            c.roundRect((x - 20) * MM, (450 - y - 20) * MM, 40 * MM, 40 * MM, 2 * MM, stroke=1, fill=0)
+    c.showPage(); c.save()
+    r = referencia.ler(ref)
+    assert (r["formato"], r["tamanho_mm"], len(r["posicoes"])) == ("quadrado", 40.0, 16)

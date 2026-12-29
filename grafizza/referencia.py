@@ -6,12 +6,37 @@
 As coordenadas saem com origem no canto superior esquerdo (y para baixo), como no Corel.
 """
 import ctypes
+import math
 from collections import defaultdict
 
 import pypdfium2 as pdfium
 import pypdfium2.raw as raw
 
 PT_MM = 25.4 / 72
+
+
+def _redondo(obj) -> bool:
+    """Círculo/elipse: só curvas. Quadrado de cantos arredondados também tem curvas (nos cantos), mas tem LADOS
+    RETOS compridos: esse continua sendo quadrado."""
+    n = raw.FPDFPath_CountSegments(obj.raw)
+    if n <= 0:
+        return False
+    pts, tipos = [], []
+    for i in range(n):
+        seg = raw.FPDFPath_GetPathSegment(obj.raw, i)
+        x, y = ctypes.c_float(), ctypes.c_float()
+        raw.FPDFPathSegment_GetPoint(seg, ctypes.byref(x), ctypes.byref(y))
+        pts.append((x.value, y.value))
+        tipos.append(raw.FPDFPathSegment_GetType(seg))
+    if raw.FPDF_SEGMENT_BEZIERTO not in tipos:
+        return False
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    lado = max(max(xs) - min(xs), max(ys) - min(ys)) or 1
+    reto = 0.0
+    for i in range(1, n):
+        if tipos[i] == raw.FPDF_SEGMENT_LINETO:
+            reto += math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])
+    return reto < 0.5 * lado          # lados retos somando menos que meio lado: é redondo
 
 
 def _segmentos(obj):
@@ -80,7 +105,7 @@ def _objetos(pagina, H):
             "obj": obj, "nivel": obj.level, "cor": cor, "preenchido": preenchido,
             "x0": l * PT_MM, "x1": r * PT_MM, "y0": H - t * PT_MM, "y1": H - b * PT_MM,
             "cx": (l + r) / 2 * PT_MM, "cy": H - (b + t) / 2 * PT_MM, "w": w, "h": h,
-            "curvo": raw.FPDF_SEGMENT_BEZIERTO in _segmentos(obj),
+            "curvo": _redondo(obj),
         })
     return out
 
