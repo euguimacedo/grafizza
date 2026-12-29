@@ -10,7 +10,7 @@ import datetime as _dt
 
 from . import config, store
 
-PADRAO_VERSAO = 10
+PADRAO_VERSAO = 11
 
 PADRAO = [
     {"titulo": "Equipamentos", "itens": [
@@ -22,13 +22,20 @@ PADRAO = [
         ["Papel: fornecedor", "Camila Papéis", "Preço, frete e pagamento: escreva aqui (fica só neste computador)"],
     ]},
     {"titulo": "Moldes: espaçamento recomendado (menos folhas e menos sobra)", "itens": [
-        ["Regra", "3 mm só onde a quantidade é a mesma (pode ser só num sentido); nos outros, 2 mm", "Assim nunca se gasta folha a mais. Vale para redondo e quadrado (quadrado sem cantos arredondados)"],
-        ["3×3 (30 mm) Redondo e Quadrado", "Horizontal 3 mm / Vertical 2 mm · 117 por folha (9 × 13)", "Com 3 mm na vertical a última fileira cobre a mini legenda (426 mm de altura); com 2 mm fica igual ao 3×3 Redondo validado"],
-        ["4×4 (40 mm) Redondo e Quadrado", "Horizontal 3 mm / Vertical 2 mm · 70 por folha (7 × 10)", "3 mm na horizontal ainda cabem 7 colunas; 3 mm na vertical cairia para 63 (9 fileiras)"],
-        ["5×5 (50 mm) Redondo e Quadrado", "Horizontal 3 mm / Vertical 3 mm · 40 por folha (5 × 8)", "6 colunas (48) ocupariam 310 mm: passam das marcas da câmera nos cantos e da área que a Konica imprime. Com 5 colunas sobra margem"],
-        ["6×6 (60 mm) Redondo e Quadrado", "2 mm · 30 por folha", "Com 3 mm: 24. Kit de 300 = 10 folhas (3 mm: 13); kit de 1000 = 34 folhas (3 mm: 42)"],
-        ["7×7 (70 mm) Redondo e Quadrado", "3 mm · 20 por folha", "Com 2 mm também 20: mesmas folhas, nenhuma diferença"],
-        ["8×8 (80 mm) Redondo e Quadrado", "3 mm · 15 por folha", "Com 2 mm também 15: mesmas folhas, nenhuma diferença"],
+        ["Regra", "Padrão: Horizontal 3 mm / Vertical 2,5 mm (quando cabe a mesma quantidade); se não couber, 2 mm",
+         "A matriz sai mais fácil. Quadrados com cantos arredondados de 2,0 mm"],
+        ["3×3 (30 mm) Redondo e Quadrado", "Horizontal 3 mm / Vertical 2,5 mm · 117 por folha (9 × 13)",
+         "13 fileiras com 2,5 mm = 420 mm: sobram 3,5 mm até as mini legendas de 4 mm"],
+        ["4×4 (40 mm) Redondo e Quadrado", "Horizontal 3 mm / Vertical 2,5 mm · 70 por folha (7 × 10)",
+         "Testado: com as mini legendas de 4 mm em Y ±215,5 sobram 2,25 mm até a fileira"],
+        ["5×5 (50 mm) Redondo e Quadrado", "Horizontal 3 mm / Vertical 2,5 mm · 40 por folha (5 × 8)",
+         "6 colunas (48) passariam das marcas da câmera e da área que a Konica imprime"],
+        ["6×6 (60 mm) Redondo e Quadrado", "Horizontal 2 mm / Vertical 2,5 mm · 30 por folha (5 × 6) · a validar",
+         "Com 3 mm na horizontal cai para 4 colunas (24). Conferir a margem no primeiro teste"],
+        ["7×7 (70 mm) Redondo e Quadrado", "Horizontal 3 mm / Vertical 2,5 mm · 20 por folha (4 × 5)",
+         "Com 2 mm também 20"],
+        ["8×8 (80 mm) Redondo e Quadrado", "Horizontal 3 mm / Vertical 2,5 mm · 15 por folha (3 × 5)",
+         "Com 2 mm também 15"],
         ["Margens usadas na conta", "Page edge left blank 5 mm / 12 mm (como no 3×3 Redondo)", "O Auto Fill do Corel confirma a quantidade na hora"],
     ]},
     {"titulo": "CorelDRAW: novo documento (Criar um novo documento)", "itens": [
@@ -59,12 +66,16 @@ PADRAO = [
     ]},
     {"titulo": "CorelDRAW: contornos de corte e mini legenda", "itens": [
         ["Preenchimento dos contornos", "Nenhum", ""],
+        ["Quadrados: cantos", "Arredondados 2,0 mm nos 4 cantos",
+         "A matriz sai inteira (sem os piques que a voltinha da lâmina faz nos cantos retos)"],
         ["Cor do contorno que corta", "Magenta C:0 M:100 Y:0 K:0", "É a cor que a plotter corta"],
         ["Espessura do contorno", "0,200 mm", ""],
-        ["Retângulo da mini legenda: tamanho", "110,0 × 5,0 mm", ""],
-        ["Retângulo da mini legenda: posição (barra de propriedades)", "X: −0,02 mm · Y: −215,0 mm", "Dentro da área imprimível da Konica, embaixo dos adesivos"],
+        ["Retângulo da mini legenda: tamanho", "110,0 × 4,0 mm",
+         "Com 5 mm a matriz entre a legenda e a fileira ficava fina demais"],
+        ["Retângulo da mini legenda: posição (barra de propriedades)", "X: −0,02 mm · Y: −215,5 mm",
+         "Dentro da área imprimível da Konica, embaixo dos adesivos"],
         ["Retângulo da mini legenda: cantos", "Arredondados, 1,0 mm nos 4 cantos", ""],
-        ["Retângulo da mini legenda de CIMA: posição", "X: −0,02 mm · Y: +215,0 mm (mesmo tamanho e cantos)",
+        ["Retângulo da mini legenda de CIMA: posição", "X: −0,02 mm · Y: +215,5 mm (mesmo tamanho e cantos)",
          "Espelho do de baixo. Na folha compartilhada identifica o pedido de cima; no normal repete a legenda"],
         ["Borda de descarte", "Sem borda", "Com a borda a matriz do couché rasgava perto das bordas"],
         ["Exportar PDF para o Grafizza", "Tamanho real, com marcas e contornos, sem reduzir imagens", "Subir em Grafizza → Moldes → Escolher o PDF do Corel"],
@@ -86,7 +97,8 @@ PADRAO = [
     {"titulo": "Corte: plotter (painel da CamPro A3 Pro)", "itens": [
         ["Como corta", "PLT direto no pendrive (U Disk)", "Pelo U Disk valem a velocidade e a força do painel"],
         ["Force/Speed → SPEED", "13 (1000 mm/s), o máximo", ""],
-        ["Force/Speed → FORCE", "28", ""],
+        ["Force/Speed → FORCE", "30",
+         "Com 28 a matriz dos quadrados rasgava; 30 deu melhor resultado (o liner continua inteiro)"],
         ["Lâmina", "Vermelha (45°), minimamente exposta", "Bannerjet: amarela = 30°, vermelha = 45°, azul = 60°"],
         ["Advanced Options → Reverse Function", "Desmarcado", ""],
         ["Advanced Options → Jam mode", "Marcado", ""],
@@ -178,6 +190,17 @@ def _chave(t) -> str:
 
 # valores do modelo que foram corrigidos depois: (ajuste, valor antigo) -> troca só se o operador não mexeu
 CORRIGIDOS = {
+    ('Regra', '3 mm só onde a quantidade é a mesma (pode ser só num sentido); nos outros, 2 mm'),
+    ('3×3 (30 mm) Redondo e Quadrado', 'Horizontal 3 mm / Vertical 2 mm · 117 por folha (9 × 13)'),
+    ('4×4 (40 mm) Redondo e Quadrado', 'Horizontal 3 mm / Vertical 2 mm · 70 por folha (7 × 10)'),
+    ('5×5 (50 mm) Redondo e Quadrado', 'Horizontal 3 mm / Vertical 3 mm · 40 por folha (5 × 8)'),
+    ('6×6 (60 mm) Redondo e Quadrado', '2 mm · 30 por folha'),
+    ('7×7 (70 mm) Redondo e Quadrado', '3 mm · 20 por folha'),
+    ('8×8 (80 mm) Redondo e Quadrado', '3 mm · 15 por folha'),
+    ('Retângulo da mini legenda: tamanho', '110,0 × 5,0 mm'),
+    ('Retângulo da mini legenda: posição (barra de propriedades)', 'X: −0,02 mm · Y: −215,0 mm'),
+    ('Retângulo da mini legenda de CIMA: posição', 'X: −0,02 mm · Y: +215,0 mm (mesmo tamanho e cantos)'),
+    ('Force/Speed → FORCE', '28'),
     ("3×3 (30 mm) Redondo e Quadrado", "3 mm · 117 por folha (9 × 13)"),
     ("4×4 (40 mm) Redondo e Quadrado", "2 mm · 70 por folha"),
     ("5×5 (50 mm) Redondo e Quadrado", "2 mm · 48 por folha"),
