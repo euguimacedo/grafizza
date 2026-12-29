@@ -22,6 +22,7 @@ from functools import lru_cache
 from PIL import Image, ImageFilter, ImageOps
 
 TOLERANCIA = 48        # diferença de cor (0-255) para considerar "conteúdo"
+TOLERANCIA_FINA = 18   # segunda tentativa, para arte redonda clarinha num fundo liso
 LADO_ANALISE = 480     # a análise é feita numa cópia reduzida (a imagem impressa continua a original)
 MARGEM_MM = 1.0        # folga entre o conteúdo e a linha de corte
 
@@ -52,14 +53,25 @@ def _analisar(caminho: str, mtime: float, tamanho: int) -> dict:
     uniforme = sum(1 for p in borda if max(abs(p[c] - cor[c]) for c in range(3)) <= TOLERANCIA) / len(borda)
 
     # máscara do conteúdo (diferente do fundo); filtro de mediana tira pontinhos de compressão JPEG
-    dif = Image.new("L", (w, h))
-    dpx = dif.load()
-    for y in range(h):
-        for x in range(w):
-            p = px[x, y]
-            dpx[x, y] = 255 if max(abs(p[0] - cor[0]), abs(p[1] - cor[1]), abs(p[2] - cor[2])) > TOLERANCIA else 0
-    dif = dif.filter(ImageFilter.MedianFilter(3))
+    def mascara(tol):
+        m = Image.new("L", (w, h))
+        mp = m.load()
+        for y in range(h):
+            for x in range(w):
+                p = px[x, y]
+                mp[x, y] = 255 if max(abs(p[0] - cor[0]), abs(p[1] - cor[1]), abs(p[2] - cor[2])) > tol else 0
+        return m.filter(ImageFilter.MedianFilter(3))
+
+    dif = mascara(TOLERANCIA)
     bbox = dif.getbbox()
+    uniforme_ok = uniforme >= 0.85
+    if uniforme_ok and bbox and not _circulo(dif.load(), bbox, w, h):
+        # arte clarinha perto da cor do fundo (ex.: xadrez rosa-claro num fundo cinza-claro): com a tolerância
+        # normal só a parte escura entra e o enquadramento sai torto. Fundo bem liso? tenta com tolerância baixa.
+        fina = mascara(TOLERANCIA_FINA)
+        bfina = fina.getbbox()
+        if bfina and _circulo(fina.load(), bfina, w, h):
+            dif, bbox = fina, bfina
     if not bbox:                                     # imagem lisa: usa a imagem inteira
         bbox = (0, 0, w, h)
     # pontos do contorno do conteúdo (para o redondo: maior distância ao centro do conteúdo)

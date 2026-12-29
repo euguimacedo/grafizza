@@ -129,3 +129,25 @@ def test_arte_grande_com_transparencia_sai_leve_no_pdf(dados):
     q = Image.new("RGB", (800, 800), (10, 120, 200))
     q.save(dados / "ok.jpg", quality=95)
     assert melhorar.para_impressao(str(dados / "ok.jpg"), 640, "#ffffff") is None
+
+
+def test_arte_redonda_clarinha_em_fundo_claro_fica_centralizada(dados):
+    """Círculo rosa-claro (perto da cor do fundo cinza-claro) com texto escuro só em cima: o enquadramento
+    tem que achar o círculo inteiro, e não só a parte escura (que deixava a arte torta)."""
+    from PIL import Image, ImageDraw
+    from grafizza import enquadrar
+    desenho = Image.new("RGB", (400, 400), (252, 211, 219))
+    d = ImageDraw.Draw(desenho)
+    for k in range(0, 400, 40):                                   # xadrez clarinho
+        d.rectangle((k, 0, k + 18, 400), fill=(255, 200, 212))
+    d.rectangle((90, 150, 310, 180), fill=(101, 3, 26))           # "texto" escuro só na parte de cima
+    mascara = Image.new("L", (400, 400), 0)
+    ImageDraw.Draw(mascara).ellipse((17, 17, 383, 383), fill=255)
+    im = Image.new("RGB", (400, 400), (244, 244, 244))
+    im.paste(desenho, mask=mascara)
+    caminho = dados / "clarinha.png"
+    im.save(caminho)
+    a = enquadrar.analisar(str(caminho))
+    assert a["circular"]
+    cx, cy, r = a["circulo_px"]
+    assert abs(cx - 200) < 4 and abs(cy - 200) < 4 and abs(r - 183) < 5
