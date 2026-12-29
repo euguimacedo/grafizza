@@ -842,3 +842,25 @@ def test_quadrado_de_cantos_arredondados_e_quadrado(dados):
     c.showPage(); c.save()
     r = referencia.ler(ref)
     assert (r["formato"], r["tamanho_mm"], len(r["posicoes"])) == ("quadrado", 40.0, 16)
+
+
+@pytest.mark.parametrize("tam", [30, 40, 50, 60, 70, 80])
+@pytest.mark.parametrize("raio", [0, 1, 1.5, 2, 3, 5])
+def test_quadrado_arredondado_em_qualquer_tamanho(dados, tam, raio):
+    from reportlab.pdfgen import canvas
+    from grafizza import referencia
+    ref = dados / f"q{tam}_{raio}.pdf"
+    c = canvas.Canvas(str(ref), pagesize=(320 * MM, 450 * MM))
+    for x, y in ((6, 6), (314, 6), (6, 444), (314, 444)):
+        c.rect((x - 2.5) * MM, (450 - y - 2.5) * MM, 5 * MM, 5 * MM, stroke=0, fill=1)
+    c.setLineWidth(0.5); c.setStrokeColorRGB(1, 0, 1)
+    for r in range(2):
+        for k in range(2):
+            x, y = 40 + k * (tam + 3), 60 + r * (tam + 3)
+            if raio:
+                c.roundRect((x - tam / 2) * MM, (450 - y - tam / 2) * MM, tam * MM, tam * MM, raio * MM, stroke=1, fill=0)
+            else:
+                c.rect((x - tam / 2) * MM, (450 - y - tam / 2) * MM, tam * MM, tam * MM, stroke=1, fill=0)
+    c.showPage(); c.save()
+    r = referencia.ler(ref)
+    assert (r["formato"], r["tamanho_mm"]) == ("quadrado", float(tam))
